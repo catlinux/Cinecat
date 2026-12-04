@@ -671,3 +671,125 @@ func TestTrashRechazaEnlacesSimbolicos(t *testing.T) {
 	requireExists(t, link)
 	requireExists(t, target)
 }
+
+func TestTrashRestaurarFallidoDevuelveLosArchivosALaPapelera(t *testing.T) {
+	ts := newTrashTestServer(t)
+	setAllowFileChanges(t, ts, true)
+	root := t.TempDir()
+	libraryID := addTrashLibrary(t, ts, root)
+	trashDir := filepath.Join(root, trashFolderName)
+	original := filepath.Join(root, "Peli.mkv")
+	subtitle := filepath.Join(root, "Peli.es.srt")
+	trashPath := filepath.Join(trashDir, "20260110-120000-Peli.mkv")
+	subtitleTrash := filepath.Join(trashDir, "20260110-120000-Peli.es.srt")
+	writeTestFile(t, trashPath, "película")
+	writeTestFile(t, subtitleTrash, "subtítulo")
+	extra, err := json.Marshal([]trashExtraPath{{Original: subtitle, Trash: subtitleTrash}})
+	if err != nil {
+		t.Fatalf("serializar rutas extra: %v", err)
+	}
+	result, err := ts.db.Exec(`
+		INSERT INTO trash_items
+			(library_id, original_path, trash_path, moved_kind, extra_paths, title, kind, snapshot, deleted_at)
+		VALUES (?, ?, ?, 'file', ?, 'Peli', 'movie', 'no es json', ?)`,
+		libraryID, original, trashPath, string(extra), "2026-01-10T12:00:00Z")
+	if err != nil {
+		t.Fatalf("crear fila de papelera: %v", err)
+	}
+	trashID, err := result.LastInsertId()
+	if err != nil {
+		t.Fatalf("id de papelera: %v", err)
+	}
+
+	if _, err := ts.api.restoreTrash(context.Background(), trashID, "ana"); err == nil {
+		t.Fatal("la restauración debería fallar al leer la instantánea")
+	}
+	requireGone(t, original)
+	requireGone(t, subtitle)
+	requireExists(t, trashPath)
+	requireExists(t, subtitleTrash)
+	if countTrashRows(t, ts.db) != 1 {
+		t.Fatal("la fila debería seguir en la papelera")
+	}
+}
+
+func TestTrashEliminaDefinitivamenteConSubtitulos(t *testing.T) {
+	ts := newTrashTestServer(t)
+	setAllowFileChanges(t, ts, true)
+	root := t.TempDir()
+	libraryID := addTrashLibrary(t, ts, root)
+	original := filepath.Join(root, "Peli.mkv")
+	subtitle := filepath.Join(root, "Peli.es.srt")
+	writeTestFile(t, original, "original")
+	writeTestFile(t, subtitle, "subtítulo")
+	itemID := addTrashItem(t, ts.db, libraryID, original, "Peli")
+
+	status, body := trashRequest(t, http.MethodDelete,
+		ts.URL+"/api/v1/items/"+strconv.FormatInt(itemID, 10), ts.token)
+	if status != http.StatusOK {
+		t.Fatalf("mover: código = %d, cuerpo = %s", status, body)
+	}
+	moved := decodeTrash(t, body)
+	if len(trashEntries(t, root)) != 2 {
+		t.Fatalf("la papelera debería tener el archivo y el subtítulo: %v", trashEntries(t, root))
+	}
+	status, _ = trashRequest(t, http.MethodDelete,
+		ts.URL+"/api/v1/trash/"+strconv.FormatInt(moved.ID, 10), ts.token)
+	if status != http.StatusNoContent {
+		t.Fatalf("eliminar definitivamente: código = %d", status)
+	}
+	requireGone(t, original)
+	requireGone(t, subtitle)
+	if len(trashEntries(t, root)) != 0 {
+		t.Fatalf("la papelera debería estar vacía: %v", trashEntries(t, root))
+	}
+	if countTrashRows(t, ts.db) != 0 {
+		t.Fatal("la fila debería haberse borrado")
+	}
+}
+
+func TestTrashPurgaConSubtitulos(t *testing.T) {
+	ts := newTrashTestServer(t)
+	setAllowFileChanges(t, ts, true)
+	root := t.TempDir()
+	libraryID := addTrashLibrary(t, ts, root)
+	original := filepath.Join(root, "Peli.mkv")
+	subtitle := filepath.Join(root, "Peli.es.srt")
+	writeTestFile(t, original, "original")
+	writeTestFile(t, subtitle, "subtítulo")
+	itemID := addTrashItem(t, ts.db, libraryID, original, "Peli")
+
+	fixed := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
+	ts.api.now = func() time.Time { return fixed }
+	status, body := trashRequest(t, http.MethodDelete,
+		ts.URL+"/api/v1/items/"+strconv.FormatInt(itemID, 10), ts.token)
+	if status != http.StatusOK {
+		t.Fatalf("mover: código = %d, cuerpo = %s", status, body)
+	}
+	if len(trashEntries(t, root)) != 2 {
+		t.Fatalf("la papelera debería tener el archivo y el subtítulo: %v", trashEntries(t, root))
+	}
+
+	ts.api.now = func() time.Time { return fixed.Add(15 * 24 * time.Hour) }
+	status, body = libraryHTTPPost(t, ts.URL+"/api/v1/trash/purge", ts.token)
+	if status != http.StatusOK {
+		t.Fatalf("purgar: código = %d, cuerpo = %s", status, body)
+	}
+	var purged struct {
+		Purged int `json:"purged"`
+	}
+	if err := json.Unmarshal(body, &purged); err != nil {
+		t.Fatalf("respuesta de purga: %v", err)
+	}
+	if purged.Purged != 1 {
+		t.Fatalf("purgados = %d, se esperaba 1", purged.Purged)
+	}
+	requireGone(t, original)
+	requireGone(t, subtitle)
+	if len(trashEntries(t, root)) != 0 {
+		t.Fatalf("la papelera debería estar vacía: %v", trashEntries(t, root))
+	}
+	if countTrashRows(t, ts.db) != 0 {
+		t.Fatal("la fila caducada debería haberse purgado")
+	}
+}

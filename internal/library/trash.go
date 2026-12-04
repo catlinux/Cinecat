@@ -381,6 +381,32 @@ func undoTrashMoves(moves []trashMove) {
 	}
 }
 
+// undoTrashRestores deshace una restauración ya aplicada devolviendo cada
+// archivo desde su ruta original a la papelera.
+func undoTrashRestores(restores []trashMove) {
+	for index := len(restores) - 1; index >= 0; index-- {
+		restore := restores[index]
+		if err := os.MkdirAll(filepath.Dir(restore.Trash), 0o775); err != nil {
+			log.Printf("library: papelera: no se pudo recrear %s: %v", filepath.Dir(restore.Trash), err)
+			continue
+		}
+		if err := os.Rename(restore.Original, restore.Trash); err != nil {
+			log.Printf("library: papelera: no se pudo deshacer la restauración %s: %v", restore.Original, err)
+		}
+	}
+}
+
+func parseTrashExtraPaths(encoded string) ([]trashExtraPath, error) {
+	var extra []trashExtraPath
+	if strings.TrimSpace(encoded) == "" {
+		return extra, nil
+	}
+	if err := json.Unmarshal([]byte(encoded), &extra); err != nil {
+		return nil, fmt.Errorf("library: leer rutas extra de la papelera: %w", err)
+	}
+	return extra, nil
+}
+
 func queryRowMaps(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]map[string]any, error) {
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -616,11 +642,9 @@ func (a *API) restoreTrash(ctx context.Context, trashID int64, actor string) (in
 	if err != nil {
 		return 0, err
 	}
-	var extra []trashExtraPath
-	if strings.TrimSpace(row.ExtraPaths) != "" {
-		if err := json.Unmarshal([]byte(row.ExtraPaths), &extra); err != nil {
-			return 0, fmt.Errorf("library: leer rutas extra de la papelera: %w", err)
-		}
+	extra, err := parseTrashExtraPaths(row.ExtraPaths)
+	if err != nil {
+		return 0, err
 	}
 	restores := []trashMove{{Original: row.OriginalPath, Trash: row.TrashPath}}
 	for _, extraPath := range extra {
@@ -643,12 +667,12 @@ func (a *API) restoreTrash(ctx context.Context, trashID int64, actor string) (in
 	for _, restore := range restores {
 		parent := filepath.Dir(restore.Original)
 		if err := os.MkdirAll(parent, 0o775); err != nil {
-			undoTrashMoves(moved)
+			undoTrashRestores(moved)
 			return 0, err
 		}
 		applyConfiguredOwner(parent)
 		if err := os.Rename(restore.Trash, restore.Original); err != nil {
-			undoTrashMoves(moved)
+			undoTrashRestores(moved)
 			return 0, fmt.Errorf("library: restaurar desde la papelera: %w", err)
 		}
 		moved = append(moved, restore)
@@ -656,7 +680,7 @@ func (a *API) restoreTrash(ctx context.Context, trashID int64, actor string) (in
 
 	newID, err := a.restoreTrashDatabase(ctx, row)
 	if err != nil {
-		undoTrashMoves(moved)
+		undoTrashRestores(moved)
 		return 0, err
 	}
 	if a.scanJob != nil {
@@ -827,16 +851,27 @@ func isForeignKeyError(err error) bool {
 }
 
 func (a *API) deleteTrashItem(ctx context.Context, id int64, actor string) error {
-	var trashPath string
-	err := a.db.QueryRowContext(ctx, `SELECT trash_path FROM trash_items WHERE id = ?`, id).Scan(&trashPath)
+	var trashPath, extraPaths string
+	err := a.db.QueryRowContext(ctx,
+		`SELECT trash_path, extra_paths FROM trash_items WHERE id = ?`, id,
+	).Scan(&trashPath, &extraPaths)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errTrashNotFound
 	}
 	if err != nil {
 		return err
 	}
+	extra, err := parseTrashExtraPaths(extraPaths)
+	if err != nil {
+		return err
+	}
 	if err := removeTrashPath(trashPath); err != nil {
 		return err
+	}
+	for _, extraPath := range extra {
+		if err := removeTrashPath(extraPath.Trash); err != nil {
+			return err
+		}
 	}
 	if _, err := a.db.ExecContext(ctx, `DELETE FROM trash_items WHERE id = ?`, id); err != nil {
 		return err
@@ -873,18 +908,19 @@ func (a *API) purgeExpiredTrash(ctx context.Context, actor string) (int, error) 
 	now := a.clockNow()
 	cutoff := now.Add(-time.Duration(a.trashRetentionDays()) * 24 * time.Hour).Format(time.RFC3339)
 	rows, err := a.db.QueryContext(ctx,
-		`SELECT id, trash_path FROM trash_items WHERE deleted_at < ? ORDER BY id`, cutoff)
+		`SELECT id, trash_path, extra_paths FROM trash_items WHERE deleted_at < ? ORDER BY id`, cutoff)
 	if err != nil {
 		return 0, err
 	}
 	type pending struct {
-		id   int64
-		path string
+		id    int64
+		path  string
+		extra string
 	}
 	var items []pending
 	for rows.Next() {
 		var item pending
-		if err := rows.Scan(&item.id, &item.path); err != nil {
+		if err := rows.Scan(&item.id, &item.path, &item.extra); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -898,8 +934,24 @@ func (a *API) purgeExpiredTrash(ctx context.Context, actor string) (int, error) 
 
 	purged := 0
 	for _, item := range items {
+		extra, err := parseTrashExtraPaths(item.extra)
+		if err != nil {
+			log.Printf("library: papelera: no se pudo purgar %s: %v", item.path, err)
+			continue
+		}
 		if err := removeTrashPath(item.path); err != nil {
 			log.Printf("library: papelera: no se pudo purgar %s: %v", item.path, err)
+			continue
+		}
+		failed := false
+		for _, extraPath := range extra {
+			if err := removeTrashPath(extraPath.Trash); err != nil {
+				log.Printf("library: papelera: no se pudo purgar %s: %v", extraPath.Trash, err)
+				failed = true
+				break
+			}
+		}
+		if failed {
 			continue
 		}
 		if _, err := a.db.ExecContext(ctx, `DELETE FROM trash_items WHERE id = ?`, item.id); err != nil {
