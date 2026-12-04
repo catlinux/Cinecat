@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { musicPlayer, MUSIC_PLAYER_STORAGE_KEY, pauseMusicForVideo, previousMusicTrack, playQueue, removeFromMusicQueue, restoreMusicPlayer, resetMusicPlayer, setMusicAudioElement, setMusicPlayerFetch, toggleMusicShuffle, toggleMusicPlay, type MusicPlayerState } from './music-player.svelte';
+import { clearMusicQueue, musicPlayer, MUSIC_PLAYER_STORAGE_KEY, pauseMusicForVideo, previousMusicTrack, playQueue, removeFromMusicQueue, restoreMusicPlayer, resetMusicPlayer, setMusicAudioElement, setMusicPlayerFetch, toggleMusicShuffle, toggleMusicPlay, type MusicPlayerState } from './music-player.svelte';
 import type { MusicQueueTrack } from './music-queue';
 
 class FakeAudio {
@@ -203,6 +203,54 @@ describe('reproductor de música', () => {
 		expect(state().playing).toBe(false);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		setMusicAudioElement(audio as unknown as HTMLAudioElement);
+	});
+
+	it('vaciar la cola invalida una carga en vuelo', async () => {
+		let resolveFetch: ((response: Response) => void) | undefined;
+		fetchMock.mockImplementation(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveFetch = resolve;
+				})
+		);
+		playQueue([queueTrack(1)], 0);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+		clearMusicQueue();
+		resolveFetch?.(playResponse('http://api.test/tarde'));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(audio.src).toBe('');
+		expect(state().tracks).toEqual([]);
+		expect(state().index).toBe(-1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('descarta una respuesta antigua que llega al JSON después de otra carga', async () => {
+		let resolveStaleJson: ((value: unknown) => void) | undefined;
+		const staleJson = new Promise((resolve) => {
+			resolveStaleJson = resolve;
+		});
+		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+			const id = Number(String(input).split('/').pop());
+			if (id === 1) {
+				return { ok: true, json: () => staleJson } as unknown as Response;
+			}
+			return playResponse(`http://api.test/${id}`);
+		});
+
+		playQueue([queueTrack(1)], 0);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		playQueue([queueTrack(2)], 0);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		await vi.waitFor(() => expect(audio.src).toBe('http://api.test/2'));
+
+		resolveStaleJson?.({ url: 'http://api.test/1', playable: true });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(audio.src).toBe('http://api.test/2');
+		expect(state().tracks[0]?.id).toBe(2);
+		expect(state().index).toBe(0);
 	});
 
 	it('pausa la música cuando empieza un vídeo sin reanudarla', () => {

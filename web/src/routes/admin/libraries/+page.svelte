@@ -20,6 +20,7 @@
 	let status = $state<ScanStatus | null>(null);
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 	let requesting = false;
+	let destroyed = false;
 	let submitting = $state(false);
 
 	let name = $state(
@@ -101,6 +102,9 @@
 				return;
 			}
 			const next = (await response.json()) as ScanStatus;
+			if (destroyed) {
+				return;
+			}
 			status = next;
 			if (!next.running) {
 				stopPolling();
@@ -113,7 +117,7 @@
 	}
 
 	function startPolling() {
-		if (pollTimer !== null) {
+		if (destroyed || pollTimer !== null) {
 			return;
 		}
 		pollTimer = setInterval(() => {
@@ -137,12 +141,16 @@
 	}
 
 	onMount(() => {
+		destroyed = false;
 		void fetchStatus().then(() => {
-			if (status?.running) {
+			if (!destroyed && status?.running) {
 				startPolling();
 			}
 		});
-		return stopPolling;
+		return () => {
+			destroyed = true;
+			stopPolling();
+		};
 	});
 
 	$effect(() => {

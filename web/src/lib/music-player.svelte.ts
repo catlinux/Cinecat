@@ -231,6 +231,7 @@ export function removeFromMusicQueue(index: number): void {
 }
 
 export function clearMusicQueue(): void {
+	loadSequence++;
 	musicPlayer.tracks = [];
 	musicPlayer.index = -1;
 	musicPlayer.playing = false;
@@ -495,7 +496,13 @@ async function loadAndPlay(autoplay: boolean): Promise<void> {
 	try {
 		payload = (await response.json()) as MusicPlayJSON;
 	} catch {
+		if (sequence !== loadSequence) {
+			return;
+		}
 		await failCurrentTrack('El servidor devolvió una respuesta no válida.');
+		return;
+	}
+	if (sequence !== loadSequence) {
 		return;
 	}
 	if (payload.playable === false) {

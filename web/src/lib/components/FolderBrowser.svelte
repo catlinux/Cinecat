@@ -26,6 +26,7 @@
 	let fetchedListing = $state<FSBrowseResponse | null>(null);
 	let error = $state(untrack(() => errorProp));
 	let loading = $state(untrack(() => loadingProp));
+	let browseSeq = 0;
 	let wasOpen = false;
 
 	const roots = $derived(rootsProp ?? fetchedRoots);
@@ -48,9 +49,10 @@
 			}
 			if (dialogEl) {
 				try {
-					if (!dialogEl.open || !dialogEl.matches(':modal')) {
-						dialogEl.showModal();
+					if (dialogEl.open && !dialogEl.matches(':modal')) {
+						dialogEl.close();
 					}
+					dialogEl.showModal();
 				} catch {
 					// El navegador ya lo ha abierto o no admite diálogos modales.
 				}
@@ -85,6 +87,7 @@
 	}
 
 	async function browse(path: string) {
+		const sequence = ++browseSeq;
 		loading = true;
 		error = '';
 		try {
@@ -93,14 +96,22 @@
 				cache: 'no-store'
 			});
 			const data = (await response.json()) as unknown;
+			if (sequence !== browseSeq) {
+				return;
+			}
 			if (!response.ok) {
 				throw new Error(errorMessage(data, 'No se pudo abrir la carpeta.'));
 			}
 			fetchedListing = data as FSBrowseResponse;
 		} catch (reason) {
+			if (sequence !== browseSeq) {
+				return;
+			}
 			error = reason instanceof Error ? reason.message : 'No se pudo abrir la carpeta.';
 		} finally {
-			loading = false;
+			if (sequence === browseSeq) {
+				loading = false;
+			}
 		}
 	}
 

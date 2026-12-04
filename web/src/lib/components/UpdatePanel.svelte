@@ -51,6 +51,7 @@
 	let jsReady = $state(false);
 	let submitting = $state(false);
 	let dialogOpen = $state(false);
+	let destroyed = false;
 
 	const currentInfo = $derived(live ?? form?.updateInfo ?? info);
 	const current = $derived(currentInfo?.current || currentVersion || '—');
@@ -133,7 +134,7 @@
 	}
 
 	function schedulePoll(delay: number): void {
-		if (typeof window === 'undefined' || !tracking) {
+		if (typeof window === 'undefined' || destroyed || !tracking) {
 			return;
 		}
 		if (pollTimer !== null) {
@@ -145,7 +146,7 @@
 	}
 
 	async function poll(): Promise<void> {
-		if (!tracking) {
+		if (!tracking || destroyed) {
 			return;
 		}
 		if (Date.now() - startedAt >= UPDATE_TRACKING_LIMIT) {
@@ -159,6 +160,9 @@
 				headers: { Accept: 'application/json' },
 				cache: 'no-store'
 			});
+			if (destroyed || !tracking) {
+				return;
+			}
 			if (!response.ok) {
 				// Apache responde 503 y no 502 mientras el contenedor web se recrea.
 				if (response.status === 502 || response.status === 503 || response.status === 504) {
@@ -176,6 +180,9 @@
 			}
 
 			const data = (await response.json()) as UpdateInfo;
+			if (destroyed || !tracking) {
+				return;
+			}
 			live = data;
 			restarting = false;
 			pollFailures = 0;
@@ -210,6 +217,9 @@
 			}
 			stopTrackingTimers();
 		} catch {
+			if (destroyed) {
+				return;
+			}
 			restarting = true;
 			pollFailures += 1;
 			schedulePoll(pollDelay(pollFailures));
@@ -228,6 +238,8 @@
 	}
 
 	function stopAllTimers(): void {
+		destroyed = true;
+		tracking = false;
 		stopTrackingTimers();
 		if (reloadTimer !== null) {
 			clearTimeout(reloadTimer);
@@ -242,6 +254,9 @@
 		submitting = false;
 		dialogOpen = true;
 		try {
+			if (dialogEl.open && !dialogEl.matches(':modal')) {
+				dialogEl.close();
+			}
 			if (typeof dialogEl.showModal === 'function') {
 				dialogEl.showModal();
 			}
@@ -313,16 +328,11 @@
 		}
 	}
 
-	function handleApplySubmit(event: SubmitEvent): void {
-		event.preventDefault();
+	const applyUpdateEnhance: SubmitFunction = ({ cancel }) => {
 		if (submitting) {
+			cancel();
 			return;
 		}
-		submitting = true;
-		closeDialog();
-	}
-
-	const applyUpdateEnhance: SubmitFunction = () => {
 		submitting = true;
 		closeDialog();
 		return async ({ update }) => {
@@ -421,7 +431,6 @@
 						method="POST"
 						action="?/applyUpdate"
 						use:enhance={applyUpdateEnhance}
-						onsubmit={handleApplySubmit}
 					>
 						<input type="hidden" name="tag" value={latest} />
 						<button class="button" type="submit" disabled={submitting}>
