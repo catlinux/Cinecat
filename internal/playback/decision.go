@@ -5,6 +5,7 @@ package playback
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -271,7 +272,9 @@ func directAudio(info *FileInfo) bool {
 }
 
 // SafePath limpia la ruta del archivo y comprueba que sigue dentro de la
-// biblioteca, como defensa adicional frente a path traversal.
+// biblioteca, como defensa adicional frente a path traversal. Después resuelve
+// los enlaces simbólicos para que un archivo o una carpeta sustituidos tras el
+// escaneo no saquen la petición fuera de libraryRoot.
 func SafePath(libraryRoot, mediaPath string) (string, error) {
 	root, err := filepath.Abs(libraryRoot)
 	if err != nil {
@@ -281,13 +284,70 @@ func SafePath(libraryRoot, mediaPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("playback: ruta de archivo no válida: %w", err)
 	}
+	if !withinRoot(root, clean) {
+		return "", ErrOutsideLibrary
+	}
 
-	rel, err := filepath.Rel(root, clean)
-	if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." ||
-		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	// Las pruebas y las bibliotecas aún no montadas usan rutas que no existen
+	// en disco: si la raíz tampoco existe, basta con la comprobación léxica.
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return clean, nil
+		}
+		return "", ErrOutsideLibrary
+	}
+	resolvedClean, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", ErrOutsideLibrary
+		}
+		// El archivo todavía no existe (por ejemplo, una miniatura que se va a
+		// crear): se resuelve el ancestro existente más cercano.
+		resolvedClean, err = resolveExistingAncestor(clean)
+		if err != nil {
+			return "", ErrOutsideLibrary
+		}
+	}
+	if !withinRoot(resolvedRoot, resolvedClean) {
 		return "", ErrOutsideLibrary
 	}
 	return clean, nil
+}
+
+// withinRoot indica si path es un descendiente estricto de root.
+func withinRoot(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || filepath.IsAbs(rel) || rel == "." || rel == ".." ||
+		strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return false
+	}
+	return true
+}
+
+// resolveExistingAncestor resuelve los enlaces del ancestro más cercano de
+// path que exista en disco y le vuelve a añadir los tramos que aún no existen.
+func resolveExistingAncestor(path string) (string, error) {
+	candidate := path
+	var tail string
+	for {
+		resolved, err := filepath.EvalSymlinks(candidate)
+		if err == nil {
+			if tail == "" {
+				return resolved, nil
+			}
+			return filepath.Join(resolved, tail), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(candidate)
+		if parent == candidate {
+			return "", err
+		}
+		tail = filepath.Join(filepath.Base(candidate), tail)
+		candidate = parent
+	}
 }
 
 // ValidHLSName indica si el nombre corresponde a un archivo HLS que se sirve:

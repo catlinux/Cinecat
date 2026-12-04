@@ -233,9 +233,20 @@ type Service struct {
 	hdrFiltersOnce sync.Once
 	hdrFiltersOK   bool
 	hdrFilterProbe func(ctx context.Context) (bool, error)
-	stop           chan struct{}
-	done           chan struct{}
-	closeOnce      sync.Once
+	// subtitleMu protege subtitleLocks, el mapa de mutex por archivo de caché
+	// que serializa las conversiones del mismo subtítulo.
+	subtitleMu    sync.Mutex
+	subtitleLocks map[string]*subtitleLock
+	stop          chan struct{}
+	done          chan struct{}
+	closeOnce     sync.Once
+}
+
+// subtitleLock es el mutex de un archivo de caché de subtítulos. Sus campos se
+// protegen con Service.subtitleMu.
+type subtitleLock struct {
+	mu   sync.Mutex
+	refs int
 }
 
 type hlsEntryKey struct {

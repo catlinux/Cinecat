@@ -102,6 +102,51 @@ func TestSafePath(t *testing.T) {
 	}
 }
 
+func TestSafePathResuelveSymlinks(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "biblioteca")
+	outside := filepath.Join(base, "fuera")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("crear biblioteca: %v", err)
+	}
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatalf("crear carpeta externa: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "secreto.mkv"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("crear archivo externo: %v", err)
+	}
+
+	// Una ruta normal dentro de la biblioteca sigue pasando.
+	if _, err := SafePath(root, filepath.Join(root, "Pelicula.mkv")); err != nil {
+		t.Fatalf("ruta válida: %v", err)
+	}
+
+	fileLink := filepath.Join(root, "enlace.mkv")
+	if err := os.Symlink(filepath.Join(outside, "secreto.mkv"), fileLink); err != nil {
+		t.Skipf("no se pueden crear enlaces simbólicos: %v", err)
+	}
+	if _, err := SafePath(root, fileLink); !errors.Is(err, ErrOutsideLibrary) {
+		t.Fatalf("enlace a un archivo de fuera: %v, se esperaba ErrOutsideLibrary", err)
+	}
+
+	dirLink := filepath.Join(root, "carpeta")
+	if err := os.Symlink(outside, dirLink); err != nil {
+		t.Skipf("no se pueden crear enlaces simbólicos: %v", err)
+	}
+	if _, err := SafePath(root, filepath.Join(dirLink, "secreto.mkv")); !errors.Is(err, ErrOutsideLibrary) {
+		t.Fatalf("carpeta intermedia enlazada fuera: %v, se esperaba ErrOutsideLibrary", err)
+	}
+
+	// Un enlace que no sale de la biblioteca se acepta.
+	insideLink := filepath.Join(root, "interna")
+	if err := os.Symlink(filepath.Join(root, "Pelicula.mkv"), insideLink); err != nil {
+		t.Skipf("no se pueden crear enlaces simbólicos: %v", err)
+	}
+	if _, err := SafePath(root, insideLink); err != nil {
+		t.Fatalf("enlace dentro de la biblioteca: %v", err)
+	}
+}
+
 func TestFirmaValida(t *testing.T) {
 	svc, _ := newTestService(t, 15*time.Minute)
 

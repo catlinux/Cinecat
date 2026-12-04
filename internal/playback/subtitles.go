@@ -219,6 +219,28 @@ func (s *Service) SubtitleWebVTT(ctx context.Context, itemID int64, videoPath st
 		return data, nil
 	}
 
+	// Dos peticiones simultáneas del mismo subtítulo comparten la conversión y
+	// el archivo final. Dentro del bloqueo hay que releer la caché por si la
+	// otra petición ya la escribió.
+	unlock := s.lockSubtitle(cachePath)
+	defer unlock()
+	if data, err := os.ReadFile(cachePath); err == nil && len(data) > 0 {
+		return data, nil
+	}
+
+	// La salida se escribe en un temporal del mismo directorio y se publica con
+	// os.Rename, que es atómico: nadie lee un archivo a medio escribir.
+	temp, err := os.CreateTemp(cacheDir, "subtitle-*.vtt")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
+	}
+	tempOut := temp.Name()
+	if err := temp.Close(); err != nil {
+		_ = os.Remove(tempOut)
+		return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
+	}
+	defer os.Remove(tempOut)
+
 	if (track.Source == "external" || track.Source == "uploaded") &&
 		strings.EqualFold(filepath.Ext(sourcePath), ".vtt") {
 		raw, err := os.ReadFile(sourcePath)
@@ -226,7 +248,10 @@ func (s *Service) SubtitleWebVTT(ctx context.Context, itemID int64, videoPath st
 			return nil, ErrSubtitleNotFound
 		}
 		data := decodeSubtitleBytes(raw)
-		if err := os.WriteFile(cachePath, data, 0o644); err != nil {
+		if err := os.WriteFile(tempOut, data, 0o644); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
+		}
+		if err := publishSubtitle(tempOut, cachePath); err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
 		}
 		return data, nil
@@ -243,7 +268,7 @@ func (s *Service) SubtitleWebVTT(ctx context.Context, itemID int64, videoPath st
 	if track.Source == "embedded" {
 		args = append(args, "-i", videoPath,
 			"-map", fmt.Sprintf("0:s:%d", track.StreamIndex),
-			"-f", "webvtt", cachePath)
+			"-f", "webvtt", tempOut)
 	} else {
 		raw, err := os.ReadFile(sourcePath)
 		if err != nil {
@@ -263,22 +288,64 @@ func (s *Service) SubtitleWebVTT(ctx context.Context, itemID int64, videoPath st
 			_ = os.Remove(tempInput)
 			return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
 		}
-		args = append(args, "-i", tempInput, "-f", "webvtt", cachePath)
+		args = append(args, "-i", tempInput, "-f", "webvtt", tempOut)
 	}
 	if tempInput != "" {
 		defer os.Remove(tempInput)
 	}
 
 	if err := s.runSubtitleFFmpeg(ctx, args...); err != nil {
-		_ = os.Remove(cachePath)
 		return nil, err
 	}
-	data, err := os.ReadFile(cachePath)
+	data, err := os.ReadFile(tempOut)
 	if err != nil || len(data) == 0 {
-		_ = os.Remove(cachePath)
 		return nil, fmt.Errorf("%w: salida vacía", ErrSubtitleConversion)
 	}
+	if err := publishSubtitle(tempOut, cachePath); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrSubtitleConversion, err)
+	}
 	return data, nil
+}
+
+// lockSubtitle bloquea la conversión del subtítulo indicado. El mutex se
+// comparte entre peticiones del mismo archivo y se retira del mapa cuando ya
+// no lo usa nadie.
+func (s *Service) lockSubtitle(cachePath string) func() {
+	s.subtitleMu.Lock()
+	if s.subtitleLocks == nil {
+		s.subtitleLocks = make(map[string]*subtitleLock)
+	}
+	lock := s.subtitleLocks[cachePath]
+	if lock == nil {
+		lock = &subtitleLock{}
+		s.subtitleLocks[cachePath] = lock
+	}
+	lock.refs++
+	s.subtitleMu.Unlock()
+
+	lock.mu.Lock()
+	return func() {
+		lock.mu.Unlock()
+		s.subtitleMu.Lock()
+		lock.refs--
+		if lock.refs == 0 {
+			delete(s.subtitleLocks, cachePath)
+		}
+		s.subtitleMu.Unlock()
+	}
+}
+
+// publishSubtitle mueve el temporal a su ruta definitiva. En Windows el
+// renombrado falla si otra petición ya creó cachePath; en ese caso se conserva
+// el archivo existente.
+func publishSubtitle(tempOut, cachePath string) error {
+	if err := os.Rename(tempOut, cachePath); err != nil {
+		if _, statErr := os.Stat(cachePath); statErr != nil {
+			return err
+		}
+		_ = os.Remove(tempOut)
+	}
+	return nil
 }
 
 func (s *Service) runSubtitleFFmpeg(ctx context.Context, args ...string) error {

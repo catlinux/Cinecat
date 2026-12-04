@@ -3,10 +3,12 @@ package playback
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -184,6 +186,47 @@ func TestSubtitleExternoLatin1YVTT(t *testing.T) {
 	decoded := string(decodeSubtitleBytes([]byte("Caf\xe9")))
 	if decoded != "Café" {
 		t.Fatalf("Latin-1 mal convertido: %q", decoded)
+	}
+}
+
+func TestSubtitleWebVTTConcurrente(t *testing.T) {
+	var calls int32
+	svc := subtitleTestService(t, &calls)
+	dir := t.TempDir()
+	video := filepath.Join(dir, "Pelicula.mkv")
+	if err := os.WriteFile(video, []byte("video"), 0o644); err != nil {
+		t.Fatalf("crear vídeo: %v", err)
+	}
+	info := &FileInfo{Subtitles: []SubtitleStream{{Codec: "subrip", Text: true}}}
+	track := DiscoverSubtitles(video, info)[0]
+
+	const workers = 8
+	start := make(chan struct{})
+	errs := make(chan error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			data, err := svc.SubtitleWebVTT(context.Background(), 5, video, track)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !strings.Contains(string(data), "WEBVTT") {
+				errs <- fmt.Errorf("salida inesperada: %q", data)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("petición concurrente: %v", err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("conversiones = %d, se esperaba 1", got)
 	}
 }
 
