@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// maxRateLimitEntries acota la memoria del limitador: sin tope, un atacante
+// podría hacerlo crecer con claves distintas dentro de la misma ventana.
+const maxRateLimitEntries = 10000
+
 // rateLimiter es un contador con caducidad para limitar intentos en memoria.
 // La ventana empieza con el primer intento y no se desliza con cada uno.
 type rateLimiter struct {
@@ -44,6 +48,7 @@ func (l *rateLimiter) allow(key string, now time.Time) bool {
 	l.pruneLocked(now)
 	entry, ok := l.entries[key]
 	if !ok || !now.Before(entry.expires) {
+		l.ensureCapacityLocked(key)
 		l.entries[key] = rateLimitEntry{count: 1, expires: now.Add(l.window)}
 		return true
 	}
@@ -82,5 +87,28 @@ func (l *rateLimiter) pruneLocked(now time.Time) {
 		if !now.Before(entry.expires) {
 			delete(l.entries, key)
 		}
+	}
+}
+
+// ensureCapacityLocked deja sitio para una clave nueva sin superar
+// maxRateLimitEntries. Si la tabla está llena, descarta la entrada que caduca
+// antes: acotar la memoria pesa más que conservar esa clave.
+func (l *rateLimiter) ensureCapacityLocked(key string) {
+	if _, ok := l.entries[key]; ok {
+		return
+	}
+	if len(l.entries) < maxRateLimitEntries {
+		return
+	}
+	var oldestKey string
+	var oldest time.Time
+	found := false
+	for candidate, entry := range l.entries {
+		if !found || entry.expires.Before(oldest) {
+			oldestKey, oldest, found = candidate, entry.expires, true
+		}
+	}
+	if found {
+		delete(l.entries, oldestKey)
 	}
 }

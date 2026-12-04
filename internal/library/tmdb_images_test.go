@@ -1,6 +1,8 @@
 package library
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -383,5 +385,99 @@ func TestRespuestaDeBibliotecaReescribeImagenesTMDB(t *testing.T) {
 	}
 	if !strings.Contains(text, `"backdrop_url":"https://images.example/fondo.jpg"`) {
 		t.Fatalf("se tocó el fondo de otro origen: %s", text)
+	}
+}
+
+func TestTMDBImageCachePrimerClienteCanceladoNoAfectaAlSegundo(t *testing.T) {
+	image := []byte("imagen-compartida")
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-release
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(image)
+	}))
+	defer fake.Close()
+
+	cache := NewTMDBImageCache("").WithBaseURL(fake.URL)
+
+	firstCtx, cancelFirst := context.WithCancel(context.Background())
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := cache.Get(firstCtx, "w342", "compartida.jpg")
+		firstDone <- err
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("TMDB no recibió ninguna petición")
+	}
+	cancelFirst()
+	if err := <-firstDone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("el primer llamador debía recibir context.Canceled, recibió %v", err)
+	}
+
+	type result struct {
+		image *TMDBImage
+		err   error
+	}
+	second := make(chan result, 1)
+	go func() {
+		got, err := cache.Get(context.Background(), "w342", "compartida.jpg")
+		second <- result{image: got, err: err}
+	}()
+	// El segundo llamador debe unirse a la descarga en curso antes de soltarla.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	select {
+	case got := <-second:
+		if got.err != nil {
+			t.Fatalf("segundo llamador: %v", got.err)
+		}
+		if got.image == nil || string(got.image.Data) != string(image) {
+			t.Fatalf("segundo llamador recibió %+v", got.image)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("el segundo llamador no terminó")
+	}
+}
+
+func TestTMDBImageCacheRespetaLaCuota(t *testing.T) {
+	image := []byte(strings.Repeat("x", 64))
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write(image)
+	}))
+	defer fake.Close()
+
+	cacheDir := filepath.Join(t.TempDir(), "images")
+	cache := NewTMDBImageCache(cacheDir).WithBaseURL(fake.URL).WithCacheQuota(100)
+
+	first, err := cache.Get(context.Background(), "w342", "uno.jpg")
+	if err != nil {
+		t.Fatalf("primera imagen: %v", err)
+	}
+	if first.Path == "" {
+		t.Fatal("la primera imagen debía guardarse en la caché")
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "w342", "uno.jpg")); err != nil {
+		t.Fatalf("la primera imagen no se guardó: %v", err)
+	}
+
+	second, err := cache.Get(context.Background(), "w342", "dos.jpg")
+	if err != nil {
+		t.Fatalf("segunda imagen: %v", err)
+	}
+	if string(second.Data) != string(image) {
+		t.Fatal("la segunda imagen debía servirse desde memoria")
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "w342", "dos.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("la segunda imagen no debía guardarse con la cuota llena: %v", err)
 	}
 }

@@ -20,6 +20,12 @@ const (
 	defaultTMDBImageBaseURL = "https://image.tmdb.org/t/p"
 	maxTMDBImageBytes       = 15 << 20
 	tmdbImageCacheControl   = "private, max-age=31536000, immutable"
+	// tmdbImageFetchTimeout desacopla la descarga agrupada de la petición del
+	// primer cliente: si este cancela, los demás deben seguir recibiendo la
+	// imagen.
+	tmdbImageFetchTimeout = 25 * time.Second
+	// defaultTMDBImageCacheQuota limita el tamaño total de la caché en disco.
+	defaultTMDBImageCacheQuota = 512 << 20
 )
 
 var (
@@ -55,6 +61,11 @@ type TMDBImageCache struct {
 	baseURL  string
 	client   *http.Client
 
+	cacheQuota int64
+	// writeMu serializa comprobación de cuota y escritura para que dos
+	// descargas simultáneas no superen el límite.
+	writeMu sync.Mutex
+
 	mu       sync.Mutex
 	inflight map[string]*tmdbImageCall
 }
@@ -78,6 +89,15 @@ func (c *TMDBImageCache) WithBaseURL(baseURL string) *TMDBImageCache {
 func (c *TMDBImageCache) WithHTTPClient(client *http.Client) *TMDBImageCache {
 	if client != nil {
 		c.client = client
+	}
+	return c
+}
+
+// WithCacheQuota fija el tamaño máximo de la caché en disco, en bytes. Un
+// valor no positivo mantiene el límite por defecto.
+func (c *TMDBImageCache) WithCacheQuota(maxBytes int64) *TMDBImageCache {
+	if maxBytes > 0 {
+		c.cacheQuota = maxBytes
 	}
 	return c
 }
@@ -114,14 +134,26 @@ func (c *TMDBImageCache) Get(ctx context.Context, size, file string) (*TMDBImage
 	c.inflight[key] = call
 	c.mu.Unlock()
 
-	image, err := c.fetch(ctx, size, file)
-	call.image = image
-	call.err = err
-	c.mu.Lock()
-	delete(c.inflight, key)
-	c.mu.Unlock()
-	close(call.done)
-	return image, err
+	// La descarga no usa el ctx del primer llamador: si este cancela, el resto
+	// de clientes agrupados en la misma llamada seguiría esperando en vano.
+	go func() {
+		fetchCtx, cancel := context.WithTimeout(context.Background(), tmdbImageFetchTimeout)
+		defer cancel()
+		image, err := c.fetch(fetchCtx, size, file)
+		call.image = image
+		call.err = err
+		c.mu.Lock()
+		delete(c.inflight, key)
+		c.mu.Unlock()
+		close(call.done)
+	}()
+
+	select {
+	case <-call.done:
+		return call.image, call.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (c *TMDBImageCache) cached(size, file string) (*TMDBImage, bool) {
@@ -189,6 +221,13 @@ func (c *TMDBImageCache) fetch(ctx context.Context, size, file string) (*TMDBIma
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrTMDBImageUnavailable, err)
 	}
+
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	if !c.cacheHasRoom(int64(len(data))) {
+		// Sin sitio en la caché, la imagen se sirve desde memoria.
+		return image, nil
+	}
 	temp, err := os.CreateTemp(dir, ".tmdb-image-*")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrTMDBImageUnavailable, err)
@@ -223,6 +262,38 @@ func (c *TMDBImageCache) fetch(ctx context.Context, size, file string) (*TMDBIma
 	image.ModTime = info.ModTime()
 	image.Data = nil
 	return image, nil
+}
+
+// cacheHasRoom indica si cabe una escritura más sin superar la cuota. Se llama
+// con writeMu tomado, así que dos escrituras no pueden sobrepasarla.
+func (c *TMDBImageCache) cacheHasRoom(extra int64) bool {
+	quota := c.cacheQuota
+	if quota <= 0 {
+		quota = defaultTMDBImageCacheQuota
+	}
+	var total int64
+	err := filepath.WalkDir(c.cacheDir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			if path == c.cacheDir {
+				return err
+			}
+			return nil
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return nil
+		}
+		total += info.Size()
+		return nil
+	})
+	if err != nil {
+		// Ante un fallo al medir la caché, no se bloquea la descarga.
+		return true
+	}
+	return total+extra <= quota
 }
 
 func tmdbImageContentType(file string) string {

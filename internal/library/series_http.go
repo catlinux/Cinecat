@@ -516,7 +516,7 @@ func querySeriesDetail(
 		return seriesDetailDTO{}, err
 	}
 	if next != nil {
-		item, err := queryMediaItem(ctx, db, *next, userID, minimum)
+		item, err := queryMediaItem(ctx, db, *next, userID, access, minimum)
 		if err != nil {
 			return seriesDetailDTO{}, err
 		}

@@ -173,6 +173,7 @@ func queryMediaItem(
 	ctx context.Context,
 	db *sql.DB,
 	id, userID int64,
+	access libraryAccess,
 	minCollectionItems ...int,
 ) (mediaItemDTO, error) {
 	minimum := collectionMinimum(minCollectionItems...)
@@ -188,7 +189,7 @@ func queryMediaItem(
 	if err != nil {
 		return mediaItemDTO{}, err
 	}
-	byItem, err := loadItemCollections(ctx, db, []int64{item.ID}, minimum)
+	byItem, err := loadItemCollectionsWithAccess(ctx, db, []int64{item.ID}, access, minimum)
 	if err != nil {
 		return mediaItemDTO{}, err
 	}
@@ -203,18 +204,9 @@ func queryMediaItem(
 	return item, nil
 }
 
-// loadItemCollections resuelve en una sola consulta las colecciones visibles
-// de todos los ítems pedidos. Las automáticas necesitan el mínimo configurado
-// de miembros.
-func loadItemCollections(
-	ctx context.Context,
-	db *sql.DB,
-	itemIDs []int64,
-	minItems ...int,
-) (map[int64][]itemCollection, error) {
-	return loadItemCollectionsWithAccess(ctx, db, itemIDs, unrestrictedLibraryAccess(), minItems...)
-}
-
+// loadItemCollectionsWithAccess resuelve en una sola consulta las colecciones
+// visibles de todos los ítems pedidos. Las automáticas necesitan el mínimo
+// configurado de miembros y solo cuentan los de bibliotecas accesibles.
 func loadItemCollectionsWithAccess(
 	ctx context.Context,
 	db *sql.DB,
@@ -677,7 +669,7 @@ func (a *API) loadMovieItem(w http.ResponseWriter, r *http.Request) (mediaItemDT
 		return mediaItemDTO{}, false
 	}
 
-	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), a.collectionMin())
+	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), accessFromRequest(r), a.collectionMin())
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		writeJSONError(w, http.StatusNotFound, "ítem no encontrado")
@@ -867,7 +859,7 @@ func updateMediaYear(ctx context.Context, db *sql.DB, id int64, year int) error 
 }
 
 func (a *API) writeItemByID(w http.ResponseWriter, r *http.Request, id int64) {
-	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), a.collectionMin())
+	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), accessFromRequest(r), a.collectionMin())
 	if err != nil {
 		log.Printf("library: leer ítem %d: %v", id, err)
 		writeJSONError(w, http.StatusInternalServerError, "error interno")

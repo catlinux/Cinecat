@@ -766,3 +766,86 @@ func TestItemsLetrasRespetaPermisos(t *testing.T) {
 		t.Fatalf("las letras deben respetar las bibliotecas visibles: %+v", response)
 	}
 }
+
+func TestFichaFiltraColeccionesAutomaticasPorAcceso(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	visibleLibrary := createLibrary(t, ts.db, t.TempDir())
+	hiddenLibrary := createLibrary(t, ts.db, t.TempDir())
+
+	visible := insertItemFixture(t, ts.db, itemFixture{
+		libraryID: visibleLibrary,
+		path:      filepath.Join(t.TempDir(), "visible.mkv"),
+		title:     "Visible",
+	})
+	hidden := insertItemFixture(t, ts.db, itemFixture{
+		libraryID: hiddenLibrary,
+		path:      filepath.Join(t.TempDir(), "oculta.mkv"),
+		title:     "Oculta",
+	})
+
+	res, err := ts.db.Exec(`INSERT INTO collections (name, source) VALUES (?, 'tmdb')`, "Saga")
+	if err != nil {
+		t.Fatalf("crear colección: %v", err)
+	}
+	collectionID, err := res.LastInsertId()
+	if err != nil {
+		t.Fatalf("id de colección: %v", err)
+	}
+	for _, itemID := range []int64{visible, hidden} {
+		if _, err := ts.db.Exec(
+			`INSERT INTO collection_items (collection_id, media_item_id) VALUES (?, ?)`,
+			collectionID, itemID,
+		); err != nil {
+			t.Fatalf("añadir ítem a la colección: %v", err)
+		}
+	}
+
+	// La colección automática alcanza el mínimo solo con el ítem oculto, así
+	// que un usuario sin acceso a esa biblioteca no debe verla.
+	hash, err := auth.HashPassword("Clave-coleccion-1")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	user, err := ts.db.Exec(`
+		INSERT INTO users (username, password_hash, role, all_libraries)
+		VALUES ('clara', ?, 'user', 0)`, hash)
+	if err != nil {
+		t.Fatalf("crear usuario restringido: %v", err)
+	}
+	userID, err := user.LastInsertId()
+	if err != nil {
+		t.Fatalf("id de usuario: %v", err)
+	}
+	if _, err := ts.db.Exec(
+		`INSERT INTO user_libraries (user_id, library_id) VALUES (?, ?)`,
+		userID, visibleLibrary,
+	); err != nil {
+		t.Fatalf("dar acceso a la biblioteca visible: %v", err)
+	}
+	token, _, err := ts.auth.Login(context.Background(), "clara", "Clave-coleccion-1")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+
+	readCollections := func(token string) []itemCollection {
+		t.Helper()
+		status, body := libraryHTTPGet(t,
+			ts.URL+"/api/v1/items/"+strconv.FormatInt(visible, 10), token)
+		if status != http.StatusOK {
+			t.Fatalf("ficha: código = %d, cuerpo = %s", status, body)
+		}
+		var item mediaItemDTO
+		if err := json.Unmarshal(body, &item); err != nil {
+			t.Fatalf("ficha: %v", err)
+		}
+		return item.Collections
+	}
+
+	if collections := readCollections(token); len(collections) != 0 {
+		t.Fatalf("un usuario restringido no debe ver la colección: %+v", collections)
+	}
+	if collections := readCollections(ts.token); len(collections) != 1 ||
+		collections[0].ID != collectionID {
+		t.Fatalf("el administrador sí debe ver la colección: %+v", collections)
+	}
+}

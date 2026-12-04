@@ -267,7 +267,7 @@ func queryHomeNextUp(
 
 	items := make([]mediaItemDTO, 0, len(next))
 	for _, item := range next {
-		dto, err := queryMediaItem(ctx, db, item.episodeID, userID, minimum)
+		dto, err := queryMediaItem(ctx, db, item.episodeID, userID, access, minimum)
 		if err != nil {
 			return nil, err
 		}

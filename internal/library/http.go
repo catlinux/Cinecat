@@ -380,7 +380,7 @@ func (a *API) handleItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), a.collectionMin())
+	item, err := queryMediaItem(r.Context(), a.db, id, sessionUserID(r), accessFromRequest(r), a.collectionMin())
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		writeJSONError(w, http.StatusNotFound, "ítem no encontrado")

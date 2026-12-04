@@ -41,7 +41,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, errors.New("store: falta la ruta de la base de datos")
 	}
 
-	dsn, inMemory, err := dataSourceName(path)
+	dsn, _, err := dataSourceName(path)
 	if err != nil {
 		return nil, err
 	}
@@ -50,10 +50,12 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: abrir base de datos: %w", err)
 	}
-	if inMemory {
-		// Cada conexión a ":memory:" sería una base distinta.
-		db.SetMaxOpenConns(1)
-	}
+	// SQLite no admite escrituras concurrentes: con transacciones DEFERRED que
+	// leen antes de escribir, una segunda conexión recibe SQLITE_BUSY al
+	// instante sin respetar busy_timeout. Una única conexión serializa el
+	// acceso y evita esos bloqueos. En ":memory:" también es obligatorio para
+	// no abrir bases distintas.
+	db.SetMaxOpenConns(1)
 
 	if err := db.PingContext(ctx); err != nil {
 		db.Close()

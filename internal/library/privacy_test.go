@@ -209,7 +209,7 @@ func TestListadoItemsGrandeSinCreditos(t *testing.T) {
 	}
 	full := make([]mediaItemDTO, 0, len(ids))
 	for _, id := range ids {
-		item, err := queryMediaItem(context.Background(), ts.db, id, userID)
+		item, err := queryMediaItem(context.Background(), ts.db, id, userID, unrestrictedLibraryAccess())
 		if err != nil {
 			t.Fatalf("ítem completo %d: %v", id, err)
 		}
