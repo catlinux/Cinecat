@@ -124,7 +124,7 @@ func TestReproduccionExpulsaPrimeroALaDescarga(t *testing.T) {
 
 	svc.mu.Lock()
 	defer svc.mu.Unlock()
-	if !downloading.run.finished() || !downloading.run.interrupted {
+	if !downloading.run.finished() || !downloading.run.interrupted.Load() {
 		t.Fatal("debe expulsarse el proceso de descarga")
 	}
 	if playing.run.finished() {

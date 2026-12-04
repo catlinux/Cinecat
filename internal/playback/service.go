@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -301,8 +302,10 @@ type hlsRun struct {
 	err    error
 	cancel context.CancelFunc
 	// interrupted marca las paradas deliberadas por inactividad, adelanto o
-	// concurrencia: la próxima petición puede relanzar el proceso.
-	interrupted bool
+	// concurrencia: la próxima petición puede relanzar el proceso. Es atómico
+	// porque stopRunLocked lo escribe con Service.mu mientras la goroutine del
+	// proceso lo lee sin él.
+	interrupted atomic.Bool
 	// counted indica que este proceso suma en Service.liveTranscodes.
 	counted bool
 	// mode es el modo de la entrada que lo lanzó.

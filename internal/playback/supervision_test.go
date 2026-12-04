@@ -148,7 +148,7 @@ func TestSupervisionParaPorInactividadYRelanza(t *testing.T) {
 
 	run := waitForFinishedRun(t, svc, entry)
 	svc.mu.Lock()
-	interrupted := run.interrupted
+	interrupted := run.interrupted.Load()
 	live := svc.liveTranscodes
 	svc.mu.Unlock()
 	if !interrupted || live != 0 {
@@ -194,7 +194,7 @@ func TestSupervisionParaPorAdelantoYRelanza(t *testing.T) {
 	startSupervisionEntry(t, svc, entry, 0)
 	run := waitForFinishedRun(t, svc, entry)
 	svc.mu.Lock()
-	interrupted := run.interrupted
+	interrupted := run.interrupted.Load()
 	svc.mu.Unlock()
 	if !interrupted {
 		t.Fatal("el proceso debería pararse por adelanto")
@@ -246,7 +246,7 @@ func TestSupervisionLimitaLaConcurrencia(t *testing.T) {
 	waitForGeneratedSegment(t, third, 0)
 
 	svc.mu.Lock()
-	firstFinished := first.run != nil && first.run.finished() && first.run.interrupted
+	firstFinished := first.run != nil && first.run.finished() && first.run.interrupted.Load()
 	secondLive := second.run != nil && !second.run.finished()
 	thirdLive := third.run != nil && !third.run.finished()
 	live := svc.liveTranscodes

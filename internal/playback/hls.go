@@ -530,11 +530,6 @@ func (s *Service) ServeHLSFile(w http.ResponseWriter, r *http.Request, itemID in
 // espera a su playlist, que se sirve tal cual (sin posibilidad de saltos
 // lejanos rápidos).
 func (s *Service) prepare(ctx context.Context, itemID int64, inputPath string, selections ...StreamSelection) (*hlsEntry, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.cleanupLocked()
-
 	selection := StreamSelection{}
 	if len(selections) > 0 {
 		selection = selections[0]
@@ -557,6 +552,10 @@ func (s *Service) prepare(ctx context.Context, itemID int64, inputPath string, s
 		return nil, fmt.Errorf("playback: ruta de entrada no válida: %w", err)
 	}
 
+	s.mu.Lock()
+	s.cleanupLocked()
+	s.mu.Unlock()
+
 	baseStream := streamKey(transcode, selection.Quality)
 	stream := baseStream
 	mode := hlsModeTranscode
@@ -575,10 +574,10 @@ func (s *Service) prepare(ctx context.Context, itemID int64, inputPath string, s
 		} else {
 			copyStream := baseStream + "-copy"
 			copyKey := hlsEntryKey{itemID: itemID, transcode: copyStream}
-			if entry, handled, err := s.reuseEntryLocked(ctx, copyKey); handled {
+			if entry, handled, err := s.reuseEntry(ctx, copyKey); handled {
 				return entry, err
 			}
-			if bounds, durations, ok := s.copyPlanLocked(ctx, absInput, selection.Duration); ok {
+			if bounds, durations, ok := s.copyPlan(ctx, absInput, selection.Duration); ok {
 				mode = hlsModeCopy
 				stream = copyStream
 				copyBounds = bounds
@@ -626,114 +625,165 @@ func (s *Service) prepare(ctx context.Context, itemID int64, inputPath string, s
 	}
 
 	key := hlsEntryKey{itemID: itemID, transcode: stream}
-	if entry, handled, err := s.reuseEntryLocked(ctx, key); handled {
+	if entry, handled, err := s.reuseEntry(ctx, key); handled {
 		return entry, err
 	}
 	if err := s.ffmpegAvailable(); err != nil {
 		return nil, err
 	}
 
-	dir := filepath.Join(s.workDir, fmt.Sprintf("item-%d-%s", itemID, stream))
-	if err := os.RemoveAll(dir); err != nil {
-		return nil, fmt.Errorf("playback: limpiar el HLS anterior: %w", err)
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("playback: crear el directorio HLS: %w", err)
-	}
-
-	now := s.now()
-	entry := &hlsEntry{
-		itemID:           itemID,
-		dir:              dir,
-		inputPath:        absInput,
-		lastUsed:         now,
-		lastRequest:      now,
-		playlistFile:     ffmpegPlaylistFile,
-		transcode:        transcode,
-		video:            video,
-		hdrFilters:       hdrFilters,
-		mode:             mode,
-		copyBounds:       copyBounds,
-		hardware:         hardware,
-		hardwareFull:     hardwareFull,
-		hardwareDevice:   hardwareDevice,
-		highestRequested: -1,
-	}
-
-	if mode == hlsModeCopy {
-		if err := writeVODPlaylist(filepath.Join(dir, "playlist.m3u8"), copyDurations); err != nil {
-			_ = os.RemoveAll(dir)
-			return nil, fmt.Errorf("playback: escribir la playlist VOD de copia: %w", err)
+	var durations []time.Duration
+	if mode != hlsModeCopy {
+		// ffprobe puede tardar minutos con un archivo grande: se consulta sin
+		// retener Service.mu, igual que las comprobaciones de HDR y hardware.
+		if probed, err := s.playlistDurations(ctx, absInput); err == nil {
+			durations = probed
 		}
-		entry.playlistFile = "playlist.m3u8"
-		entry.segments = len(copyDurations)
+	}
+
+	for {
+		s.mu.Lock()
+		if _, ok := s.entries[key]; ok {
+			s.mu.Unlock()
+			// Otra petición creó la entrada mientras se ejecutaban ffprobe y las
+			// comprobaciones fuera del mutex: se reutiliza en vez de duplicar el
+			// directorio ni pisar un proceso activo.
+			if entry, handled, err := s.reuseEntry(ctx, key); handled {
+				return entry, err
+			}
+			continue
+		}
+
+		dir := filepath.Join(s.workDir, fmt.Sprintf("item-%d-%s", itemID, stream))
+		if err := os.RemoveAll(dir); err != nil {
+			s.mu.Unlock()
+			return nil, fmt.Errorf("playback: limpiar el HLS anterior: %w", err)
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			s.mu.Unlock()
+			return nil, fmt.Errorf("playback: crear el directorio HLS: %w", err)
+		}
+
+		now := s.now()
+		entry := &hlsEntry{
+			itemID:           itemID,
+			dir:              dir,
+			inputPath:        absInput,
+			lastUsed:         now,
+			lastRequest:      now,
+			playlistFile:     ffmpegPlaylistFile,
+			transcode:        transcode,
+			video:            video,
+			hdrFilters:       hdrFilters,
+			mode:             mode,
+			copyBounds:       copyBounds,
+			hardware:         hardware,
+			hardwareFull:     hardwareFull,
+			hardwareDevice:   hardwareDevice,
+			highestRequested: -1,
+		}
+
+		if mode == hlsModeCopy {
+			if err := writeVODPlaylist(filepath.Join(dir, "playlist.m3u8"), copyDurations); err != nil {
+				_ = os.RemoveAll(dir)
+				s.mu.Unlock()
+				return nil, fmt.Errorf("playback: escribir la playlist VOD de copia: %w", err)
+			}
+			entry.playlistFile = "playlist.m3u8"
+			entry.segments = len(copyDurations)
+			s.entries[key] = entry
+			s.mu.Unlock()
+			return entry, nil
+		}
+
+		if durations != nil {
+			if err := writeVODPlaylist(filepath.Join(dir, "playlist.m3u8"), durations); err != nil {
+				_ = os.RemoveAll(dir)
+				s.mu.Unlock()
+				return nil, fmt.Errorf("playback: escribir la playlist VOD: %w", err)
+			}
+			entry.playlistFile = "playlist.m3u8"
+			entry.segments = len(durations)
+			s.entries[key] = entry
+			s.mu.Unlock()
+			return entry, nil
+		}
+
+		entry.requestDownload = selection.Download
+		if err := s.startRunLocked(entry, 0); err != nil {
+			_ = os.RemoveAll(dir)
+			s.mu.Unlock()
+			return nil, err
+		}
+		run := entry.run
 		s.entries[key] = entry
+		s.mu.Unlock()
+
+		if err := s.waitForPlaylist(ctx, entry.dir, entry.playlistFile, run); err != nil {
+			if ctx.Err() != nil {
+				// El cliente se fue, pero el proceso sigue y otra petición podrá
+				// reutilizarlo.
+				return nil, ctx.Err()
+			}
+			s.mu.Lock()
+			s.removeEntryLocked(key, entry)
+			s.mu.Unlock()
+			return nil, err
+		}
 		return entry, nil
 	}
-
-	if durations, err := s.playlistDurations(ctx, absInput); err == nil {
-		if err := writeVODPlaylist(filepath.Join(dir, "playlist.m3u8"), durations); err != nil {
-			_ = os.RemoveAll(dir)
-			return nil, fmt.Errorf("playback: escribir la playlist VOD: %w", err)
-		}
-		entry.playlistFile = "playlist.m3u8"
-		entry.segments = len(durations)
-		s.entries[key] = entry
-		return entry, nil
-	}
-
-	entry.requestDownload = selection.Download
-	if err := s.startRunLocked(entry, 0); err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
-	}
-	s.entries[key] = entry
-	if err := s.waitForPlaylist(ctx, entry); err != nil {
-		if ctx.Err() != nil {
-			// El cliente se fue, pero el proceso sigue y otra petición podrá
-			// reutilizarlo.
-			return nil, ctx.Err()
-		}
-		s.removeEntryLocked(key, entry)
-		return nil, err
-	}
-	return entry, nil
 }
 
-// reuseEntryLocked reutiliza una entrada ya preparada. handled indica que la
-// entrada existía; si se descartó porque su proceso terminó sin playlist y no
-// hubo error, el llamador debe crear una nueva.
-func (s *Service) reuseEntryLocked(ctx context.Context, key hlsEntryKey) (*hlsEntry, bool, error) {
+// reuseEntry reutiliza una entrada ya preparada. handled indica que la entrada
+// existía; si se descartó porque su proceso terminó sin playlist y no hubo
+// error, el llamador debe crear una nueva. La espera de la playlist se hace sin
+// Service.mu para no bloquear a los demás flujos HLS.
+func (s *Service) reuseEntry(ctx context.Context, key hlsEntryKey) (*hlsEntry, bool, error) {
+	s.mu.Lock()
 	entry, ok := s.entries[key]
 	if !ok {
+		s.mu.Unlock()
 		return nil, false, nil
 	}
 	now := s.now()
 	entry.lastUsed = now
 	entry.lastRequest = now
 	if s.playlistExists(entry) {
+		s.mu.Unlock()
 		return entry, true, nil
 	}
-	if entry.run != nil && !entry.run.finished() {
-		if err := s.waitForPlaylist(ctx, entry); err != nil {
-			if errors.Is(err, ErrHLSStartupTimeout) {
+	run := entry.run
+	if run == nil || run.finished() {
+		s.removeEntryLocked(key, entry)
+		var runErr error
+		if run != nil {
+			runErr = run.err
+		}
+		s.mu.Unlock()
+		if runErr != nil {
+			return nil, true, runErr
+		}
+		return nil, false, nil
+	}
+	s.mu.Unlock()
+
+	if err := s.waitForPlaylist(ctx, entry.dir, entry.playlistFile, run); err != nil {
+		if errors.Is(err, ErrHLSStartupTimeout) {
+			s.mu.Lock()
+			if s.entries[key] == entry {
 				s.removeEntryLocked(key, entry)
 			}
-			return nil, true, err
+			s.mu.Unlock()
 		}
-		return entry, true, nil
+		return nil, true, err
 	}
-	s.removeEntryLocked(key, entry)
-	if entry.run != nil && entry.run.err != nil {
-		return nil, true, entry.run.err
-	}
-	return nil, false, nil
+	return entry, true, nil
 }
 
-// copyPlanLocked obtiene los límites y las duraciones reales de la copia. Si
-// falta el índice o la duración, Lookup ya deja el cálculo encolado y la
-// llamada usa recodificación.
-func (s *Service) copyPlanLocked(ctx context.Context, path string, knownDuration time.Duration) ([]float64, []time.Duration, bool) {
+// copyPlan obtiene los límites y las duraciones reales de la copia. Si falta el
+// índice o la duración, Lookup ya deja el cálculo encolado y la llamada usa
+// recodificación. Puede ejecutar ffprobe, así que se llama sin Service.mu.
+func (s *Service) copyPlan(ctx context.Context, path string, knownDuration time.Duration) ([]float64, []time.Duration, bool) {
 	if s.keyframes == nil {
 		return nil, nil, false
 	}
@@ -913,7 +963,7 @@ func (s *Service) startRunLocked(entry *hlsEntry, start int) error {
 		if err != nil && procCtx.Err() == nil {
 			run.err = fmt.Errorf("%w: %v: %s", ErrFFmpegFailed, err, tailString(stderr.String(), 500))
 		}
-		if run.err != nil && run.isCopy() && !run.interrupted &&
+		if run.err != nil && run.isCopy() && !run.interrupted.Load() &&
 			!fileNotEmpty(filepath.Join(entry.dir, segmentName(start))) {
 			log.Printf("playback: la copia del ítem %d falló antes del segmento %d; se recodificará: %v",
 				entry.itemID, start, run.err)
@@ -1052,7 +1102,7 @@ func (s *Service) stopRunLocked(entry *hlsEntry, reason string) {
 		s.recountLiveTranscodesLocked()
 		return
 	}
-	entry.run.interrupted = true
+	entry.run.interrupted.Store(true)
 	entry.run.cancel()
 	<-entry.run.done
 	s.recountLiveTranscodesLocked()
@@ -1177,7 +1227,7 @@ func (s *Service) checkSegmentLocked(entry *hlsEntry, index int) (bool, error) {
 	if exists && (!inRun || index <= last) {
 		return true, nil
 	}
-	if run != nil && run.hardware && run.err != nil && !run.interrupted && !exists {
+	if run != nil && run.hardware && run.finished() && run.err != nil && !run.interrupted.Load() && !exists {
 		log.Printf("playback: el hardware falló en el ítem %d antes del segmento %d; se reintenta por software: %v",
 			entry.itemID, index, run.err)
 		s.markHardwareDisabled(entry.inputPath)
@@ -1194,7 +1244,7 @@ func (s *Service) checkSegmentLocked(entry *hlsEntry, index int) (bool, error) {
 			if index <= last+1+hlsRestartGap {
 				return false, nil
 			}
-		} else if !run.interrupted && (run.start == index || entry.segments == 0) {
+		} else if !run.interrupted.Load() && (run.start == index || entry.segments == 0) {
 			// El proceso empezó justo aquí (o no se puede relanzar) y terminó
 			// sin generarlo: relanzarlo otra vez no lo arreglaría. Si lo
 			// paramos nosotros por inactividad, adelanto o concurrencia, sí
@@ -1212,7 +1262,7 @@ func (s *Service) checkSegmentLocked(entry *hlsEntry, index int) (bool, error) {
 		if run != nil && !run.finished() {
 			return false, nil
 		}
-		if run == nil || !run.interrupted {
+		if run == nil || !run.interrupted.Load() {
 			return false, fmt.Errorf("%w: segmento %d", ErrFileNotFound, index)
 		}
 	}
@@ -1319,9 +1369,8 @@ func (s *Service) playlistExists(entry *hlsEntry) bool {
 
 // waitForPlaylist espera a que FFmpeg escriba su playlist, que aparece tras el
 // primer segmento. Solo se usa cuando no hay playlist VOD propia.
-func (s *Service) waitForPlaylist(ctx context.Context, entry *hlsEntry) error {
-	run := entry.run
-	playlist := filepath.Join(entry.dir, entry.playlistFile)
+func (s *Service) waitForPlaylist(ctx context.Context, dir, playlistFile string, run *hlsRun) error {
+	playlist := filepath.Join(dir, playlistFile)
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	deadline := time.NewTimer(hlsStartupTimeout)

@@ -163,7 +163,7 @@ func TestCopiaNoCuentaParaMaxTranscodes(t *testing.T) {
 	svc.mu.Lock()
 	liveTranscodes := svc.liveTranscodes
 	liveCopies := svc.liveCopies
-	copyInterrupted := copyEntry.run != nil && copyEntry.run.finished() && copyEntry.run.interrupted
+	copyInterrupted := copyEntry.run != nil && copyEntry.run.finished() && copyEntry.run.interrupted.Load()
 	transcodeLive := transcode.run != nil && !transcode.run.finished()
 	svc.mu.Unlock()
 	if liveTranscodes != 1 || liveCopies != 1 || copyInterrupted || !transcodeLive {
@@ -175,7 +175,7 @@ func TestCopiaNoCuentaParaMaxTranscodes(t *testing.T) {
 	startSupervisionEntry(t, svc, third, 0)
 	waitForGeneratedSegment(t, third, 0)
 	svc.mu.Lock()
-	firstStopped := transcode.run != nil && transcode.run.finished() && transcode.run.interrupted
+	firstStopped := transcode.run != nil && transcode.run.finished() && transcode.run.interrupted.Load()
 	copyLive := copyEntry.run != nil && !copyEntry.run.finished()
 	svc.mu.Unlock()
 	if !firstStopped || !copyLive {

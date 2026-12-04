@@ -2,11 +2,16 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestHLSTranscodeArgsConAjustes(t *testing.T) {
@@ -426,5 +431,71 @@ func TestTranscodeKeySeparaCalidades(t *testing.T) {
 	}
 	if streamKey(base, "auto") == streamKey(changed, "auto") {
 		t.Fatal("la variante 5.1 debe separar también la clave del stream")
+	}
+}
+
+// TestPlaybackStallHelper es un FFmpeg falso que no escribe ninguna playlist y
+// se queda vivo hasta que el contexto lo mata.
+func TestPlaybackStallHelper(t *testing.T) {
+	if os.Getenv("GO_WANT_PLAYBACK_STALL_HELPER") != "1" {
+		return
+	}
+	time.Sleep(24 * time.Hour)
+}
+
+func stallPlaybackCommand(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestPlaybackStallHelper", "--")
+	cmd.Env = append(os.Environ(), "GO_WANT_PLAYBACK_STALL_HELPER=1")
+	return cmd
+}
+
+// TestPrepareNoRetieneElMutexMientrasEsperaLaPlaylist comprueba que un prepare()
+// bloqueado esperando la playlist de FFmpeg deja Service.mu libre para que otra
+// petición pueda servirse.
+func TestPrepareNoRetieneElMutexMientrasEsperaLaPlaylist(t *testing.T) {
+	svc, err := New(Options{
+		WorkDir: t.TempDir(),
+		Command: stallPlaybackCommand,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+
+	// Un archivo inexistente no da duración a ffprobe, así que prepare cae en
+	// la playlist event de FFmpeg y se queda esperando su aparición.
+	source := filepath.Join(t.TempDir(), "sin-duracion.avi")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := svc.prepare(ctx, 91, source)
+		done <- err
+	}()
+
+	// Se espera a que prepare registre la entrada y esté esperando la playlist:
+	// a partir de ahí el mutex debe poder tomarse en cualquier momento.
+	deadline := time.Now().Add(2 * time.Second)
+	ready := false
+	for time.Now().Before(deadline) {
+		if svc.mu.TryLock() {
+			for _, entry := range svc.entries {
+				if entry.itemID == 91 {
+					ready = true
+				}
+			}
+			svc.mu.Unlock()
+			if ready {
+				break
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !ready {
+		t.Fatal("prepare retiene Service.mu mientras espera la playlist")
+	}
+
+	if err := <-done; !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("prepare devolvió %v, se esperaba el fin del contexto", err)
 	}
 }
