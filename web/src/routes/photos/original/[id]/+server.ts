@@ -23,6 +23,10 @@ function responseHeaders(source: Response): Headers {
 	if (!headers.get('Content-Type')) {
 		headers.set('Content-Type', 'application/octet-stream');
 	}
+	headers.set('X-Content-Type-Options', 'nosniff');
+	// Aunque el servidor devolviera un SVG o HTML, al abrirlo nunca podrá
+	// ejecutar script en el origen de Cinecat.
+	headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
 	return headers;
 }
 

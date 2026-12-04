@@ -22,6 +22,11 @@ export const PUT: RequestHandler = async ({ request, url, params, locals }) => {
 		return noStore({ error: 'Falta la cabecera Content-Length.' }, 411);
 	}
 
+	const seriesId = params.id ?? '';
+	if (!/^[1-9]\d*$/.test(seriesId)) {
+		return noStore({ error: 'Serie no válida.' }, 400);
+	}
+
 	const query = new URLSearchParams();
 	for (const key of ['season', 'episode', 'name']) {
 		const value = url.searchParams.get(key);
@@ -29,7 +34,7 @@ export const PUT: RequestHandler = async ({ request, url, params, locals }) => {
 			query.set(key, value);
 		}
 	}
-	const targetPath = `/api/v1/series/${encodeURIComponent(params.id ?? '')}/files${
+	const targetPath = `/api/v1/series/${encodeURIComponent(seriesId)}/files${
 		query.toString() ? `?${query}` : ''
 	}`;
 	try {

@@ -277,6 +277,39 @@ describe('load de listas en el layout', () => {
 });
 
 
+describe('sesión caducada en el layout', () => {
+	it('borra la cookie y oculta la sesión si /auth/me responde 401', async () => {
+		const fetchMock = layoutFetch();
+		const fallback = fetchMock.getMockImplementation()!;
+		fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+			if (String(input).endsWith('/api/v1/auth/me')) {
+				return jsonResponse({ error: 'sesión caducada' }, 401);
+			}
+			return fallback(input);
+		});
+		const cookies = {
+			delete: vi.fn(),
+			get: vi.fn(),
+			set: vi.fn(),
+			getAll: vi.fn(),
+			serialize: vi.fn()
+		};
+		const event = { ...loadEvent(fetchMock as never), cookies };
+
+		const result = (await load(event as never)) as any;
+
+		expect(result.hasSession).toBe(false);
+		expect(result.isAdmin).toBe(false);
+		expect(result.hasAnyLibraryAccess).toBe(false);
+		expect(result.sections).toEqual(ALL_SECTIONS);
+		expect(cookies.delete).toHaveBeenCalledWith('cinecat_session', {
+			path: '/',
+			secure: false
+		});
+		expect(event.locals.sessionToken).toBeNull();
+	});
+});
+
 describe('menú filtrado por bibliotecas visibles', () => {
 	function renderedFor(result: Record<string, unknown>, nav_layout: 'side' | 'top' = 'side') {
 		return render(Layout, {

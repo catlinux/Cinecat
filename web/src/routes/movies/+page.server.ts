@@ -20,6 +20,16 @@ import type { PageServerLoad } from './$types';
 
 const ERROR_MESSAGE = 'No se pudo cargar la cartelera. Inténtalo de nuevo en unos momentos.';
 
+type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+async function settle<T>(promise: Promise<T>): Promise<Settled<T>> {
+	try {
+		return { ok: true, value: await promise };
+	} catch (error) {
+		return { ok: false, error };
+	}
+}
+
 function emptyPage(
 	filters: ReturnType<typeof readMovieFilters>,
 	currentUrl: string,
@@ -54,14 +64,24 @@ export const load: PageServerLoad = async ({ locals, fetch, url, parent }) => {
 	const filters = readMovieFilters(url, isAdmin);
 	const currentUrl = `${url.pathname}${url.search}`;
 	const requestedPage = clampPage(url.searchParams.get('page'), Number.MAX_SAFE_INTEGER);
+	const api = createApiClient(fetch);
 
-	let items: ItemsResponse;
-	try {
-		items = await createApiClient(fetch).get<ItemsResponse>(
-			`/api/v1/items?${movieApiQuery(filters, requestedPage, pageSize)}`,
-			token
-		);
-	} catch (error) {
+	const [itemsResult, genresResult, unmatchedResult, uploadTargetsResult] = await Promise.all([
+		settle(
+			api.get<ItemsResponse>(
+				`/api/v1/items?${movieApiQuery(filters, requestedPage, pageSize)}`,
+				token
+			)
+		),
+		settle(api.get<GenresResponse>('/api/v1/genres?kind=movie', token)),
+		isAdmin
+			? settle(api.get<ItemsResponse>('/api/v1/items?kind=movie&limit=1&unmatched=true', token))
+			: Promise.resolve(null),
+		isAdmin ? settle(api.getUploadTargets(token)) : Promise.resolve(null)
+	]);
+
+	if (!itemsResult.ok) {
+		const error = itemsResult.error;
 		if (error instanceof ApiError && error.status === 401) {
 			redirect(303, '/login');
 		}
@@ -74,50 +94,31 @@ export const load: PageServerLoad = async ({ locals, fetch, url, parent }) => {
 		);
 	}
 
+	const items = itemsResult.value;
 	const last = pageCount(items.total, pageSize);
 	const page = clampPage(requestedPage, last);
 	if (page !== requestedPage) {
 		redirect(303, pageHref(url, page));
 	}
 
-	let genres: GenreCount[] = [];
-	try {
-		const response = await createApiClient(fetch).get<GenresResponse>(
-			'/api/v1/genres?kind=movie',
-			token
-		);
-		genres = response.genres ?? [];
-	} catch (error) {
-		if (error instanceof ApiError && error.status === 401) {
-			redirect(303, '/login');
-		}
+	const genresError = genresResult && !genresResult.ok ? genresResult.error : null;
+	if (genresError instanceof ApiError && genresError.status === 401) {
+		redirect(303, '/login');
 	}
+	const genres = genresResult?.ok ? (genresResult.value.genres ?? []) : [];
 
-	let unmatchedCount = 0;
-	if (isAdmin) {
-		try {
-			const response = await createApiClient(fetch).get<ItemsResponse>(
-				'/api/v1/items?kind=movie&limit=1&unmatched=true',
-				token
-			);
-			unmatchedCount = response.total;
-		} catch (error) {
-			if (error instanceof ApiError && error.status === 401) {
-				redirect(303, '/login');
-			}
-		}
+	const unmatchedError = unmatchedResult && !unmatchedResult.ok ? unmatchedResult.error : null;
+	if (unmatchedError instanceof ApiError && unmatchedError.status === 401) {
+		redirect(303, '/login');
 	}
+	const unmatchedCount = unmatchedResult?.ok ? unmatchedResult.value.total : 0;
 
-	let uploadTargets: UploadTargetsResponse | null = null;
-	if (isAdmin) {
-		try {
-			uploadTargets = await createApiClient(fetch).getUploadTargets(token);
-		} catch (error) {
-			if (error instanceof ApiError && error.status === 401) {
-				redirect(303, '/login');
-			}
-		}
+	const uploadError =
+		uploadTargetsResult && !uploadTargetsResult.ok ? uploadTargetsResult.error : null;
+	if (uploadError instanceof ApiError && uploadError.status === 401) {
+		redirect(303, '/login');
 	}
+	const uploadTargets = uploadTargetsResult?.ok ? uploadTargetsResult.value : null;
 
 	return {
 		items: items.items,

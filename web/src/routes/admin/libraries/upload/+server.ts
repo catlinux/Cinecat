@@ -23,6 +23,9 @@ export const PUT: RequestHandler = async ({ request, url, locals }) => {
 	}
 
 	const library = url.searchParams.get('library') ?? '';
+	if (!/^[1-9]\d*$/.test(library)) {
+		return noStore({ error: 'Biblioteca no válida.' }, 400);
+	}
 	const query = new URLSearchParams();
 	for (const key of ['dir', 'name', 'subdir']) {
 		const value = url.searchParams.get(key);
