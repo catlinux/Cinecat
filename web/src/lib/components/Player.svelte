@@ -103,6 +103,9 @@
 	});
 
 	let resumeApplied = false;
+	let lastStartAt: number | null = null;
+	let pendingStartAt: number | null = null;
+	let reloading = false;
 	let lastProgressAt: number | null = null;
 	let beaconSent = false;
 
@@ -119,6 +122,32 @@
 			? subtitles.find((subtitle) => subtitle.id === selectedSubtitle)?.language_name ?? ''
 			: ''
 	);
+
+	// Navegar a la misma ficha con otro ?t=... no remonta el reproductor
+	// ({#key} solo depende del ítem), así que el salto se aplica aquí.
+	$effect(() => {
+		const value = startAt;
+		if (lastStartAt === null) {
+			lastStartAt = value;
+			return;
+		}
+		if (value === lastStartAt) {
+			return;
+		}
+		lastStartAt = value;
+		if (!video) {
+			return;
+		}
+		const target = Number.isFinite(value) ? Math.max(0, value) : 0;
+		resumeApplied = true;
+		pendingStartAt = target;
+		try {
+			video.currentTime = target;
+			currentTime = target;
+		} catch {
+			// El navegador puede rechazar la búsqueda hasta tener metadatos.
+		}
+	});
 
 	// Reintentos ante errores fatales antes de rendirse: un salto puede tardar
 	// unos segundos mientras el servidor relanza FFmpeg en el punto pedido.
@@ -265,6 +294,10 @@
 				instance.recoverMediaError();
 				return;
 			}
+			instance.destroy();
+			if (hls === instance) {
+				hls = null;
+			}
 			errorMessage =
 				'No se pudo reproducir el vídeo. Puede que el enlace haya caducado o el formato no sea compatible.';
 		});
@@ -298,6 +331,16 @@
 			void video.play().catch(() => {
 				// Sin permiso del navegador queda en pausa y se pulsa play.
 			});
+		}
+		if (pendingStartAt !== null) {
+			const target = pendingStartAt;
+			pendingStartAt = null;
+			try {
+				video.currentTime = target;
+				currentTime = target;
+			} catch {
+				// Si aún no se puede buscar, se queda en la posición inicial.
+			}
 		}
 		if (!resumeApplied) {
 			const target = resumeTarget(startAt, video.duration, resumeApplied);
@@ -524,9 +567,10 @@
 
 	function reloadWithSubtitle(id: string | null) {
 		const targetItemId = itemId;
-		if (!targetItemId) {
+		if (!targetItemId || reloading) {
 			return;
 		}
+		reloading = true;
 		selectedSubtitle = id;
 		void savePreference({ subtitle_id: id ?? '' }).then(() => {
 			window.location.href = playbackReloadURL(targetItemId, {
@@ -539,28 +583,36 @@
 	}
 
 	function chooseAudio(index: number) {
-		if (!itemId || index === selectedAudio) {
+		const targetItemId = itemId;
+		if (!targetItemId || index === selectedAudio || reloading) {
 			return;
 		}
+		reloading = true;
 		selectedAudio = index;
 		void savePreference({ audio_index: index }).then(() => {
-			const params = new URLSearchParams();
-			params.set('audio', String(index));
-			params.set('t', String(Math.floor(video?.currentTime ?? currentTime)));
-			window.location.href = `/items/${itemId}/play?${params}`;
+			window.location.href = playbackReloadURL(targetItemId, {
+				audio: audioTracks.length > 0 ? index : undefined,
+				quality: qualities.length > 0 ? selectedQuality : undefined,
+				subtitle: selectedSubtitle,
+				time: video?.currentTime ?? currentTime
+			});
 		});
 	}
 
 	function chooseQuality(value: string) {
-		if (!itemId || value === selectedQuality) {
+		const targetItemId = itemId;
+		if (!targetItemId || value === selectedQuality || reloading) {
 			return;
 		}
+		reloading = true;
 		selectedQuality = value;
 		void savePreference({ quality: value }).then(() => {
-			const params = new URLSearchParams();
-			params.set('quality', value);
-			params.set('t', String(Math.floor(video?.currentTime ?? currentTime)));
-			window.location.href = `/items/${itemId}/play?${params}`;
+			window.location.href = playbackReloadURL(targetItemId, {
+				audio: audioTracks.length > 0 ? selectedAudio : undefined,
+				quality: qualities.length > 0 ? value : undefined,
+				subtitle: selectedSubtitle,
+				time: video?.currentTime ?? currentTime
+			});
 		});
 	}
 
@@ -1002,6 +1054,7 @@
 		onActivity={activity}
 		onMenuChange={handleMenuChange}
 		onFocusChange={handleFocusChange}
+		onNextEpisode={goToNextEpisode}
 	/>
 </div>
 

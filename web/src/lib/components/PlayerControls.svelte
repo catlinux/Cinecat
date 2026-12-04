@@ -39,7 +39,8 @@
 		onAutoplay,
 		onActivity,
 		onMenuChange,
-		onFocusChange
+		onFocusChange,
+		onNextEpisode
 	}: {
 		playing: boolean;
 		currentTime: number;
@@ -76,6 +77,7 @@
 		onActivity: () => void;
 		onMenuChange: (open: boolean) => void;
 		onFocusChange: (focused: boolean) => void;
+		onNextEpisode?: () => void;
 	} = $props();
 
 	let openMenu = $state<string | null>(null);
@@ -370,7 +372,9 @@
 			type="button"
 			class="next-episode"
 			onclick={() => {
-				if (nextEpisodeUrl) {
+				if (onNextEpisode) {
+					onNextEpisode();
+				} else if (nextEpisodeUrl) {
 					window.location.href = nextEpisodeUrl;
 				}
 			}}>Siguiente episodio</button
