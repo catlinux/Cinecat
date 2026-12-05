@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(pictureInPicture.eligible, pictureInPicture.aspectRatio) {
                 updatePictureInPictureParams(pictureInPicture)
             }
-            CinecatTheme {
+            CinecatTheme(darkTheme = isTv || isSystemInDarkTheme()) {
                 CompositionLocalProvider(LocalIsTelevision provides isTv) {
                     if (isTv) {
                         val color = MaterialTheme.colorScheme.tertiary
