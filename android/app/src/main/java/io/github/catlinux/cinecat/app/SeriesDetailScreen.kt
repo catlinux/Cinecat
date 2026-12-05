@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +66,6 @@ import io.github.catlinux.cinecat.core.api.Season
 import io.github.catlinux.cinecat.core.api.SeriesDetail
 import io.github.catlinux.cinecat.core.api.tmdbImage
 import io.github.catlinux.cinecat.ui.common.theme.heading
-import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -468,7 +468,7 @@ private fun SeriesInfoRow(
                 Text(
                     text = stringResource(
                         R.string.rating_format,
-                        String.format(Locale.getDefault(), "%.1f", rating)
+                        String.format(LocalLocale.current.platformLocale, "%.1f", rating)
                     ),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.secondary

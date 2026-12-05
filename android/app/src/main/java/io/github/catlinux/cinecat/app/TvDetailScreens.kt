@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,7 +34,6 @@ import io.github.catlinux.cinecat.core.api.MediaItem
 import io.github.catlinux.cinecat.core.api.Series
 import io.github.catlinux.cinecat.core.api.SeriesDetail
 import io.github.catlinux.cinecat.core.api.tmdbImage
-import java.util.Locale
 
 @Composable
 fun TvMovieDetailContent(
@@ -527,7 +527,10 @@ private fun movieMetaLine(item: MediaItem): String {
         null
     }
     val rating = item.rating?.let {
-        stringResource(R.string.rating_format, String.format(Locale.getDefault(), "%.1f", it))
+        stringResource(
+            R.string.rating_format,
+            String.format(LocalLocale.current.platformLocale, "%.1f", it)
+        )
     }
     return listOfNotNull(
         item.year?.toString(),
@@ -551,7 +554,10 @@ private fun seriesMetaLine(series: SeriesDetail): String {
         null
     }
     val rating = series.rating?.let {
-        stringResource(R.string.rating_format, String.format(Locale.getDefault(), "%.1f", it))
+        stringResource(
+            R.string.rating_format,
+            String.format(LocalLocale.current.platformLocale, "%.1f", it)
+        )
     }
     return listOfNotNull(
         series.year?.toString(),

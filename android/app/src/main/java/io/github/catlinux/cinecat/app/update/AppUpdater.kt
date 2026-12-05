@@ -31,7 +31,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-const val UPDATE_CHECK_INTERVAL_MILLIS = 12L * 60 * 60 * 1000
+// Solo se consulta el servidor propio, que cachea los checksums en memoria: 15 min
+// mantiene los avisos al día sin castigar al servidor.
+const val UPDATE_CHECK_INTERVAL_MILLIS = 15L * 60 * 1000
 const val MAX_UPDATE_BYTES = 200L * 1024 * 1024
 const val UPDATE_DOWNLOAD_PREFIX = "https://github.com/catlinux/Cinecat/releases/download/"
 

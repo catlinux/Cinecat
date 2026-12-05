@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.Dns
@@ -147,6 +148,15 @@ class AppContainer(context: Context) {
         appScope.launch {
             sessionRepository.state.first { it !is SessionState.Loading }
             downloadRepository.initialize()
+        }
+        // Al arrancar con sesión guardada, onResume llega antes que la sesión y
+        // currentServer() aún es null; comprobar aquí evita perder ese primer chequeo.
+        appScope.launch {
+            sessionRepository.state.collect { state ->
+                if (state is SessionState.SignedIn) {
+                    appUpdater.check()
+                }
+            }
         }
         imageLoader = ImageLoader.Builder(appContext)
             .components {
