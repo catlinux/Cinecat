@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
-import { progressEnabled, resumeTarget } from '$lib/progress';
+import { decideProgress, progressEnabled, resumeTarget } from '$lib/progress';
 import Player from './Player.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -137,5 +137,28 @@ describe('lógica de reanudación y guardado', () => {
 		expect(progressEnabled(undefined)).toBe(false);
 		expect(progressEnabled(0)).toBe(false);
 		expect(progressEnabled(7)).toBe(true);
+	});
+});
+
+describe('progreso al avanzar de episodio', () => {
+	it('saltar los créditos envía el episodio como visto aunque no llegue al 90 %', () => {
+		const creditsPosition = 86;
+		const episodeDuration = 100;
+
+		const leaving = decideProgress(
+			'pagehide',
+			{ position: creditsPosition, duration: episodeDuration },
+			null,
+			1000
+		);
+		expect(leaving.position).toBe(creditsPosition);
+
+		const completed = decideProgress(
+			'ended',
+			{ position: episodeDuration, duration: episodeDuration },
+			null,
+			1000
+		);
+		expect(completed).toEqual({ send: true, position: episodeDuration, duration: episodeDuration });
 	});
 });

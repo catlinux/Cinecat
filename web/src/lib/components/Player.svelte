@@ -480,7 +480,9 @@
 		activity();
 		if (button.action === 'next') {
 			clearCountdown();
-			goToNextEpisode();
+			// Saltar los créditos da el episodio por visto aunque aún no se
+			// haya llegado al 90 % de la duración.
+			goToNextEpisode(true);
 			return;
 		}
 		seek(button.end);
@@ -720,18 +722,18 @@
 			countdown -= 1;
 			if (countdown <= 0) {
 				clearCountdown();
-				goToNextEpisode();
+				goToNextEpisode(true);
 			}
 		}, 1000);
 	}
 
 	// Navega sin recargar la página: así el navegador conserva la pantalla
 	// completa (el escenario sigue en el DOM) y permite arrancar el vídeo solo.
-	function goToNextEpisode() {
+	function goToNextEpisode(markCompleted = false) {
 		if (!nextEpisodeUrl) {
 			return;
 		}
-		sendBeaconProgress();
+		sendBeaconProgress(markCompleted);
 		markContinuePlaying();
 		void goto(nextEpisodeUrl);
 	}
@@ -869,12 +871,26 @@
 		}, 220);
 	}
 
-	function sendBeaconProgress() {
-		if (!progressEnabled(itemId) || !video || beaconSent) {
+	function completedSnapshot(): ProgressSnapshot {
+		const mediaDuration =
+			video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+		if (mediaDuration > 0) {
+			return { position: mediaDuration, duration: mediaDuration };
+		}
+		const fallback = duration > 0 ? duration : 1;
+		return { position: fallback, duration: fallback };
+	}
+
+	function sendBeaconProgress(markCompleted = false) {
+		if (!progressEnabled(itemId) || !video || (beaconSent && !markCompleted)) {
 			return;
 		}
 		const now = Date.now();
-		const decision = decideProgress('pagehide', snapshot(), lastProgressAt, now);
+		// Marcar como visto envía position = duration: si se saltan los créditos
+		// antes del 90 %, la posición real dejaría el episodio a medias.
+		const decision = markCompleted
+			? decideProgress('ended', completedSnapshot(), lastProgressAt, now)
+			: decideProgress('pagehide', snapshot(), lastProgressAt, now);
 		if (!decision.send) {
 			return;
 		}
@@ -970,7 +986,7 @@
 					class="button"
 					onclick={() => {
 						clearCountdown();
-						goToNextEpisode();
+						goToNextEpisode(true);
 					}}>Reproducir ya</button
 				>
 			</div>
