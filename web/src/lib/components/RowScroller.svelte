@@ -132,8 +132,10 @@
 	}
 	.row-head h2 {
 		margin: 0;
-		font-family: 'Fraunces', Georgia, serif;
-		font-size: clamp(1.25rem, 2vw, 1.7rem);
+		font-family: 'Inter', system-ui, sans-serif;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		font-size: clamp(1.1rem, 1.6vw, 1.35rem);
 	}
 	.row-actions {
 		display: flex;

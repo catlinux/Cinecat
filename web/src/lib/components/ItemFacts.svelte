@@ -7,25 +7,52 @@
 </script>
 
 {#if hasLinks}
-	<dl class="item-facts">
-		<div class="item-fact">
-			<dt>Enlaces</dt>
-			<dd class="item-links">
-				{#if item.imdb_id}
-					<a
-						href={`https://www.imdb.com/title/${item.imdb_id}/`}
-						target="_blank"
-						rel="noopener noreferrer">Ficha en IMDb</a
-					>
-				{/if}
-				{#if item.tmdb_id}
-					<a
-						href={`https://www.themoviedb.org/movie/${item.tmdb_id}`}
-						target="_blank"
-						rel="noopener noreferrer">Ficha en TMDB</a
-					>
-				{/if}
-			</dd>
-		</div>
-	</dl>
+	<div class="item-facts-chips">
+		<span class="visually-hidden">Enlaces</span>
+		{#if item.imdb_id}
+			<a
+				class="detail-chip"
+				href={`https://www.imdb.com/title/${item.imdb_id}/`}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Ficha en IMDb
+				<span class="detail-chip-arrow" aria-hidden="true">↗</span>
+			</a>
+		{/if}
+		{#if item.tmdb_id}
+			<a
+				class="detail-chip"
+				href={`https://www.themoviedb.org/movie/${item.tmdb_id}`}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				Ficha en TMDB
+				<span class="detail-chip-arrow" aria-hidden="true">↗</span>
+			</a>
+		{/if}
+	</div>
 {/if}
+
+<style>
+	.item-facts-chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+		min-width: 0;
+	}
+
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+</style>

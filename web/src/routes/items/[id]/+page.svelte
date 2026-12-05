@@ -26,6 +26,9 @@
 	import PlaybackOptions from '$lib/components/PlaybackOptions.svelte';
 	import {
 		episodeImageURL,
+		formatAudioChannels,
+		formatAudioCodec,
+		formatBytes,
 		formatDurationSeconds,
 		formatMovieMeta,
 		kindLabel,
@@ -153,6 +156,61 @@
 		return segmentChapters.find((chapter) => chapter.kind === kind) ?? null;
 	}
 </script>
+
+{#snippet playIcon()}
+	<svg
+		class="play-icon"
+		viewBox="0 0 24 24"
+		width="14"
+		height="14"
+		fill="currentColor"
+		aria-hidden="true"
+	>
+		<path d="M8 5.5v13l11-6.5z" />
+	</svg>
+{/snippet}
+
+{#snippet techBadges(value: FileInfoResult)}
+	{#if value.data}
+		{@const file = value.data}
+		{@const videoCodec = file.video[0]?.codec?.toUpperCase() ?? ''}
+		{@const audio = file.audio[0]}
+		{@const audioLabel = audio
+			? [formatAudioCodec(audio.codec), formatAudioChannels(audio.channels, audio.channel_layout)]
+					.filter(Boolean)
+					.join(' ')
+			: ''}
+		<div class="detail-tech-badges">
+			{#if file.quality}
+				<span class="detail-tech-badge">{file.quality}</span>
+			{/if}
+			{#if videoCodec}
+				<span class="detail-tech-badge">{videoCodec}</span>
+			{/if}
+			{#if audioLabel}
+				<span class="detail-tech-badge">{audioLabel}</span>
+			{/if}
+			{#if Number.isFinite(file.size_bytes)}
+				<span class="detail-tech-badge">{formatBytes(file.size_bytes)}</span>
+			{/if}
+			{#if file.playback.supported && (file.playback.method === 'direct' || file.playback.method === 'copy')}
+				<span class="detail-tech-badge detail-tech-badge--ok">
+					{file.playback.method === 'copy' ? 'Copia directa' : 'Reproducción directa'}
+				</span>
+			{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet techBadgesRow()}
+	{#if fileInfo instanceof Promise}
+		{#await fileInfo then info}
+			{@render techBadges(info)}
+		{/await}
+	{:else}
+		{@render techBadges(fileInfo)}
+	{/if}
+{/snippet}
 
 {#snippet segmentsEditor()}
 	{#if data.isAdmin}
@@ -306,6 +364,8 @@
 				{/await}
 			</p>
 
+			{@render techBadgesRow()}
+
 			{#if item.season !== null && item.episode !== null}
 				<p class="detail-extra">Temporada {item.season}, episodio {item.episode}</p>
 			{/if}
@@ -370,37 +430,37 @@
 					{actionForm.message}
 				</p>
 			{/if}
-
-			<CastRow credits={item.credits} cast={item.cast} directors={item.directors} />
-
-			<FilePanel
-				result={fileInfo}
-				itemId={item.id}
-				isAdmin={data.isAdmin}
-				uploadedSubtitles={uploadedSubtitles}
-				subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
-				subtitleSuccess={Boolean(actionForm?.success)}
-			/>
-
-			{@render segmentsEditor()}
-
-			<EpisodeNav
-				previous={episodeNavigation?.previous ?? null}
-				next={episodeNavigation?.next ?? null}
-			/>
-
-			{#if data.isAdmin && seriesHref}
-				<p class="episode-admin">
-					<a class="text-link" href={`${seriesHref}?corregir=1`}>Corregir la serie</a>
-				</p>
-			{/if}
-			{#if data.isAdmin}
-				<div class="item-admin-actions">
-					{@render trashDialog()}
-				</div>
-			{/if}
 		</div>
 	</section>
+
+	<div class="detail-body">
+		<CastRow credits={item.credits} cast={item.cast} directors={item.directors} />
+
+		<FilePanel
+			result={fileInfo}
+			itemId={item.id}
+			isAdmin={data.isAdmin}
+			uploadedSubtitles={uploadedSubtitles}
+			subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
+			subtitleSuccess={Boolean(actionForm?.success)}
+		/>
+
+		{@render segmentsEditor()}
+
+		<EpisodeNav
+			previous={episodeNavigation?.previous ?? null}
+			next={episodeNavigation?.next ?? null}
+		/>
+
+		{#if data.isAdmin}
+			<div class="detail-admin-footer">
+				{#if seriesHref}
+					<a class="text-link" href={`${seriesHref}?corregir=1`}>Corregir la serie</a>
+				{/if}
+				{@render trashDialog()}
+			</div>
+		{/if}
+	</div>
 {:else if isClip}
 	<a class="back" href="/videos">← Volver a Vídeos</a>
 
@@ -417,6 +477,8 @@
 		<div class="detail-info">
 			<p class="kicker">Vídeo</p>
 			<h1>{item.title}</h1>
+
+			{@render techBadgesRow()}
 
 			<div class="detail-actions">
 				{#if hasProgress}
@@ -476,25 +538,27 @@
 					{actionForm.message}
 				</p>
 			{/if}
-
-			<FilePanel
-				result={fileInfo}
-				itemId={item.id}
-				isAdmin={data.isAdmin}
-				uploadedSubtitles={uploadedSubtitles}
-				subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
-				subtitleSuccess={Boolean(actionForm?.success)}
-			/>
-
-			{@render segmentsEditor()}
-
-			{#if data.isAdmin}
-				<div class="item-admin-actions">
-					{@render trashDialog()}
-				</div>
-			{/if}
 		</div>
 	</section>
+
+	<div class="detail-body">
+		<FilePanel
+			result={fileInfo}
+			itemId={item.id}
+			isAdmin={data.isAdmin}
+			uploadedSubtitles={uploadedSubtitles}
+			subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
+			subtitleSuccess={Boolean(actionForm?.success)}
+		/>
+
+		{@render segmentsEditor()}
+
+		{#if data.isAdmin}
+			<div class="detail-admin-footer">
+				{@render trashDialog()}
+			</div>
+		{/if}
+	</div>
 {:else}
 	<a class="back" href="/movies">← Volver a la cartelera</a>
 
@@ -536,6 +600,8 @@
 				<p class="detail-meta">{meta}</p>
 			{/if}
 
+			{@render techBadgesRow()}
+
 			{#if showStatus}
 				<p class="detail-status">{matchStatusLabel(item)}</p>
 			{/if}
@@ -556,12 +622,16 @@
 
 			<div class="detail-actions">
 				{#if hasProgress}
-					<a class="button" href={`/items/${item.id}/play`}>Continuar · {progressLabel}</a>
+					<a class="button" href={`/items/${item.id}/play`}>
+						{@render playIcon()}Continuar · {progressLabel}
+					</a>
 					<a class="button button-secondary" href={`/items/${item.id}/play?t=0`}>
 						Desde el principio
 					</a>
 				{:else}
-					<a class="button" href={`/items/${item.id}/play`}>Reproducir</a>
+					<a class="button" href={`/items/${item.id}/play`}>
+						{@render playIcon()}Reproducir
+					</a>
 				{/if}
 				{#if isMovie && item.trailer_url}
 					<a
@@ -623,21 +693,18 @@
 				</p>
 			{/if}
 
-			<CastRow credits={item.credits} cast={item.cast} directors={item.directors} />
-
 			{#if isMovie}
-				<ItemFacts {item} />
-			{/if}
-
-			{#if isMovie && (item.collections.length > 0 || data.isAdmin)}
-				<section class="item-collections">
-					<p class="kicker">
-						{item.collections.length > 0 ? 'Forma parte de' : 'Colecciones'}
-					</p>
+				<div class="detail-links-row">
+					<ItemFacts {item} />
 					{#if item.collections.length > 0}
-						<ul>
+						<span class="detail-links-label">Forma parte de</span>
+						<ul class="detail-collection-pills">
 							{#each item.collections as collection (collection.id)}
-								<li><a href={`/collections/${collection.id}`}>{collection.name}</a></li>
+								<li>
+									<a class="detail-chip" href={`/collections/${collection.id}`}>
+										{collection.name}
+									</a>
+								</li>
 							{/each}
 						</ul>
 					{/if}
@@ -651,24 +718,31 @@
 							defaultOverview={actionForm?.collectionOverview ?? ''}
 						/>
 					{/if}
-				</section>
+				</div>
 			{/if}
+		</div>
+	</section>
 
-			<FilePanel
-				result={fileInfo}
-				itemId={item.id}
-				isAdmin={data.isAdmin}
-				uploadedSubtitles={uploadedSubtitles}
-				subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
-				subtitleSuccess={Boolean(actionForm?.success)}
-			/>
+	<div class="detail-body">
+		<CastRow credits={item.credits} cast={item.cast} directors={item.directors} />
 
-			{@render segmentsEditor()}
-
-			{#if isMovie && similarItems}
-				{#if Array.isArray(similarItems)}
-					{@const similar = similarItems as MediaItem[]}
-					{#if similar.length > 0}
+		{#if isMovie && similarItems}
+			{#if Array.isArray(similarItems)}
+				{@const similar = similarItems as MediaItem[]}
+				{#if similar.length > 0}
+					<RowScroller title="Más como este">
+						{#snippet children()}
+							{#each similar as similarItem (similarItem.id)}
+								<li>
+									<PosterCard item={similarItem} posterUrl={similarItem.poster_url} />
+								</li>
+							{/each}
+						{/snippet}
+					</RowScroller>
+				{/if}
+			{:else}
+				{#await similarItems then similar}
+					{#if similar && similar.length > 0}
 						<RowScroller title="Más como este">
 							{#snippet children()}
 								{#each similar as similarItem (similarItem.id)}
@@ -679,37 +753,37 @@
 							{/snippet}
 						</RowScroller>
 					{/if}
-				{:else}
-					{#await similarItems then similar}
-						{#if similar && similar.length > 0}
-							<RowScroller title="Más como este">
-								{#snippet children()}
-									{#each similar as similarItem (similarItem.id)}
-										<li>
-											<PosterCard item={similarItem} posterUrl={similarItem.poster_url} />
-										</li>
-									{/each}
-								{/snippet}
-							</RowScroller>
-						{/if}
-					{/await}
-				{/if}
+				{/await}
 			{/if}
+		{/if}
 
-			{#if isMovie && data.isAdmin}
-				<div class="item-admin-actions">
-					{@render trashDialog()}
-				</div>
-				<ImagePanel
-					{item}
-					open={imagePanelOpen}
-					{imageOptions}
-					{imageListKind}
-				/>
-				<MatchDialog {item} {candidates} {search} open={panelOpen} />
-			{/if}
-		</div>
-	</section>
+		<FilePanel
+			result={fileInfo}
+			itemId={item.id}
+			isAdmin={data.isAdmin}
+			uploadedSubtitles={uploadedSubtitles}
+			subtitleMessage={actionForm?.subtitlePanel ? actionForm.message : null}
+			subtitleSuccess={Boolean(actionForm?.success)}
+		/>
+
+		{#if data.isAdmin}
+			<section class="detail-admin-panel">
+				{@render segmentsEditor()}
+				{#if isMovie}
+					<ImagePanel
+						{item}
+						open={imagePanelOpen}
+						{imageOptions}
+						{imageListKind}
+					/>
+					<MatchDialog {item} {candidates} {search} open={panelOpen} />
+					<div class="detail-admin-footer">
+						{@render trashDialog()}
+					</div>
+				{/if}
+			</section>
+		{/if}
+	</div>
 {/if}
 
 <style>

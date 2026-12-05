@@ -310,7 +310,7 @@ describe('ficha de película', () => {
 		const similarAt = withSimilar.indexOf('Más como este');
 		expect(withSimilar.indexOf('Reparto y equipo')).toBeLessThan(similarAt);
 		expect(withSimilar.indexOf('Enlaces')).toBeLessThan(similarAt);
-		expect(withSimilar.indexOf('Archivo')).toBeLessThan(similarAt);
+		expect(similarAt).toBeLessThan(withSimilar.indexOf('Archivo'));
 		expect(similarAt).toBeLessThan(withSimilar.indexOf('Cambiar imagen'));
 		expect(similarAt).toBeLessThan(withSimilar.indexOf('Corregir ficha'));
 

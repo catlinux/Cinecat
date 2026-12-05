@@ -159,16 +159,17 @@
 		{/if}
 
 		{#if series.tmdb_id}
-			<p class="series-tmdb">
+			<div class="detail-links-row">
 				<a
-					class="text-link"
+					class="detail-chip"
 					href={`https://www.themoviedb.org/tv/${series.tmdb_id}`}
 					target="_blank"
 					rel="noreferrer"
 				>
 					Ver en TMDB
+					<span class="detail-chip-arrow" aria-hidden="true">↗</span>
 				</a>
-			</p>
+			</div>
 		{/if}
 
 		<div class="detail-actions">
@@ -232,9 +233,12 @@
 			</p>
 		{/if}
 
-		<CastRow credits={series.credits} cast={series.cast} directors={series.directors} />
 	</div>
 </section>
+
+<div class="detail-body">
+	<CastRow credits={series.credits} cast={series.cast} directors={series.directors} />
+</div>
 
 {#if series.seasons.length > 0}
 	<SeasonTabs
