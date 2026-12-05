@@ -363,6 +363,7 @@ describe('FilePanel', () => {
 			} as never
 		}).body;
 		expect(admin).toContain('Subidos');
+		expect(admin).toMatch(/<details[^>]*\bopen\b/);
 		expect(admin).toContain('Español · Castellano');
 		expect(admin).toContain('u1');
 		expect(admin).toContain('Eliminar');
@@ -387,7 +388,7 @@ describe('FilePanel', () => {
 	it('muestra la información de un MKV con varias pistas', () => {
 		const body = renderFilePanel(fileInfoResult());
 
-		expect(body).toMatch(/<details[^>]*\bopen\b/);
+		expect(body).not.toMatch(/<details[^>]*\bopen\b/);
 		expect(body).toContain('Full HD');
 		expect(body).toContain('Matroska / WebM');
 		expect(body).toContain('1,4 GB');
