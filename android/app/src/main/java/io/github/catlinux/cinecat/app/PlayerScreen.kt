@@ -57,6 +57,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoMediaItem
 import androidx.media3.common.MimeTypes
@@ -175,6 +178,22 @@ fun PlayerScreen(
             pictureInPicture.eligible = false
             pictureInPicture.aspectRatio = PipAspectRatio.Default
             pictureInPicture.onStopRequested = null
+        }
+    }
+
+    // Al salir a segundo plano sin PiP (pantalla apagada, otra app) el vídeo se
+    // detiene y el progreso queda guardado; en PiP debe seguir reproduciéndose.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !latestInPip) {
+                saveCurrentProgress()
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -313,13 +332,13 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, state) {
+    LaunchedEffect(exoPlayer, state, isPlaying) {
         val ready = state as? PlayerUiState.Ready ?: return@LaunchedEffect
-        if (ready.segments.isEmpty()) {
+        if (ready.segments.isEmpty() || !isPlaying) {
             positionSeconds = exoPlayer.currentPosition / 1000.0
             return@LaunchedEffect
         }
-        while (true) {
+        while (isPlaying) {
             positionSeconds = exoPlayer.currentPosition / 1000.0
             delay(500)
         }

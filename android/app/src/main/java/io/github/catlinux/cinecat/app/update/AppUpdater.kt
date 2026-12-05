@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -80,6 +81,12 @@ fun normalizeAppVersion(versionName: String?): String? {
         ?.trim()
         ?.removeSuffix("-debug")
         ?.takeIf { it.isNotEmpty() }
+}
+
+/** Deja solo caracteres seguros en el nombre del APK; evita rutas en la versión. */
+internal fun safeUpdateVersion(version: String): String {
+    val cleaned = version.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    return cleaned.takeIf { it.any { char -> char != '.' } } ?: "update"
 }
 
 /** Indica si la instalación guardada coincide con la versión que acaba de arrancar. */
@@ -209,7 +216,7 @@ class AppUpdater(
             return null
         }
         downloadJob?.takeIf { it.isActive }?.let { return it }
-        val job = scope.launch { performDownload(update) }
+        val job = scope.launch { withContext(Dispatchers.IO) { performDownload(update) } }
         downloadJob = job
         return job
     }
@@ -322,7 +329,11 @@ class AppUpdater(
             ?.filter { it.isFile && it.extension.equals("apk", ignoreCase = true) }
             ?.forEach { it.delete() }
 
-        val target = File(directory, "cinecat-${update.version}.apk")
+        val target = File(directory, "cinecat-${safeUpdateVersion(update.version)}.apk")
+        if (target.canonicalFile.parentFile != directory.canonicalFile) {
+            _state.value = UpdateState.Failed(UpdateFailure.InvalidUrl)
+            return
+        }
         _state.value = UpdateState.Downloading(0f)
         try {
             val request = Request.Builder().url(update.url).build()

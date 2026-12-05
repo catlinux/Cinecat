@@ -27,6 +27,7 @@ import io.github.catlinux.cinecat.core.data.deviceName
 import io.github.catlinux.cinecat.app.update.AppUpdater
 import io.github.catlinux.cinecat.core.player.detectCapabilities
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,7 +67,11 @@ class AppContainer(context: Context) {
             apiProvider = {
                 sessionRepository.currentServer()?.let { origin -> createApi(origin, client) }
             },
-            downloadClient = OkHttpClient(),
+            downloadClient = OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .build(),
             preferences = dataStore,
             scope = appScope,
             debug = BuildConfig.DEBUG

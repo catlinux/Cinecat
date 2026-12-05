@@ -19,6 +19,7 @@ import io.github.catlinux.cinecat.core.api.PlayResponse
 import io.github.catlinux.cinecat.core.data.PlaybackRepository
 import io.github.catlinux.cinecat.core.data.SessionRepository
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,7 +80,11 @@ class DownloadRepository(
     val completed: StateFlow<Set<Long>> = _completed.asStateFlow()
 
     // Una sola re-firma por descarga y sesión: si el fallo no era la firma, no se entra en bucle.
-    private val resigned = mutableSetOf<Long>()
+    // El listener de Media3 y las corrutinas lo tocan desde hilos distintos.
+    private val resigned = ConcurrentHashMap.newKeySet<Long>()
+
+    // Peticiones de descarga en memoria, para leerlas desde la UI sin consultar SQLite en el hilo principal.
+    private val localRequests = ConcurrentHashMap<Long, DownloadRequest>()
 
     // Cambia con cada evento de Media3 para despertar el sondeo cuando no hay nada activo.
     private val changes = MutableStateFlow(0)
@@ -96,6 +102,7 @@ class DownloadRepository(
             ) {
                 changes.value++
                 val itemId = download.request.id.toLongOrNull() ?: return
+                localRequests[itemId] = download.request
                 updateCompleted(itemId, download.state == Download.STATE_COMPLETED)
                 if (download.state == Download.STATE_COMPLETED) {
                     scope.launch { registry.updateSize(itemId, download.bytesDownloaded) }
@@ -106,7 +113,10 @@ class DownloadRepository(
 
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
                 changes.value++
-                download.request.id.toLongOrNull()?.let { updateCompleted(it, false) }
+                download.request.id.toLongOrNull()?.let {
+                    localRequests.remove(it)
+                    updateCompleted(it, false)
+                }
             }
         })
     }
@@ -114,6 +124,10 @@ class DownloadRepository(
     suspend fun initialize() {
         registry.load()
         val downloads = withContext(Dispatchers.IO) { currentDownloads() }
+        localRequests.clear()
+        downloads.forEach { download ->
+            download.request.id.toLongOrNull()?.let { localRequests[it] = download.request }
+        }
         _completed.value = downloads
             .filter { it.state == Download.STATE_COMPLETED }
             .mapNotNull { it.request.id.toLongOrNull() }
@@ -183,6 +197,7 @@ class DownloadRepository(
             false
         )
         withContext(Dispatchers.IO) { subtitlesDir(record.itemId).deleteRecursively() }
+        localRequests.remove(record.itemId)
         updateCompleted(record.itemId, false)
         registry.remove(record.itemId)
     }
@@ -209,11 +224,11 @@ class DownloadRepository(
     fun hasLocalFile(record: DownloadRecord): Boolean = record.itemId in _completed.value
 
     fun localUri(record: DownloadRecord): String =
-        manager.downloadIndex.getDownload(record.itemId.toString())?.request?.uri?.toString().orEmpty()
+        localRequests[record.itemId]?.uri?.toString().orEmpty()
 
     /** Subtítulos de texto guardados con la descarga, como fuentes locales del reproductor. */
     fun localSubtitles(itemId: Long): List<PlayerSubtitle> {
-        val data = manager.downloadIndex.getDownload(itemId.toString())?.request?.data
+        val data = localRequests[itemId]?.data
         val dir = subtitlesDir(itemId)
         return decodeOfflineMeta(data)?.toPlayerSubtitles { Uri.fromFile(File(dir, it)).toString() }
             .orEmpty()
@@ -246,7 +261,7 @@ class DownloadRepository(
         }
 
     private fun updateCompleted(itemId: Long, done: Boolean) {
-        _completed.value = if (done) _completed.value + itemId else _completed.value - itemId
+        _completed.update { if (done) it + itemId else it - itemId }
     }
 
     private suspend fun enqueue(item: MediaItem, playback: PlayResponse): DownloadStartResult {
@@ -265,7 +280,9 @@ class DownloadRepository(
             posterUrl = poster,
             subtitles = fetchSubtitles(item.id, playback)
         )
-        send(buildRequest(item.id, playlist, meta))
+        val request = buildRequest(item.id, playlist, meta)
+        send(request)
+        localRequests[item.id] = request
         val record = DownloadRecord(
             itemId = item.id,
             kind = item.kind,

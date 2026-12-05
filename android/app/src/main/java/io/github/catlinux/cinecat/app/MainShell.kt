@@ -118,7 +118,8 @@ fun MainShell(
     var sections by remember { mutableStateOf<SectionsResponse?>(null) }
     var hasPhotos by remember { mutableStateOf(false) }
     val downloads by container.downloadRepository.records.collectAsState()
-    val hasLocalDownloads = downloads.downloads.any { container.downloadRepository.hasLocalFile(it) }
+    val completedDownloads by container.downloadRepository.completed.collectAsState()
+    val hasLocalDownloads = downloads.downloads.any { it.itemId in completedDownloads }
     LaunchedEffect(container) {
         container.downloadRepository.flushPending()
     }
