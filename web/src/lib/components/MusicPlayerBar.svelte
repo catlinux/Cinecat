@@ -148,7 +148,7 @@
 			</div>
 			<div class="music-player-controls" role="group" aria-label="Controles de música">
 				<button type="button" class="music-control" aria-label="Pista anterior" onclick={() => previousMusicTrack()}>
-					⏮
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
 				</button>
 				<button
 					type="button"
@@ -156,10 +156,14 @@
 					aria-label={musicPlayer.playing ? 'Pausar' : 'Reproducir'}
 					onclick={() => toggleMusicPlay()}
 				>
-					{musicPlayer.playing ? '⏸' : '▶'}
+					{#if musicPlayer.playing}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+					{:else}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+					{/if}
 				</button>
 				<button type="button" class="music-control" aria-label="Pista siguiente" onclick={() => nextMusicTrack()}>
-					⏭
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z" /></svg>
 				</button>
 			</div>
 			<div class="music-player-progress">
@@ -189,7 +193,11 @@
 					aria-pressed={musicPlayer.muted}
 					onclick={() => toggleMusicMute()}
 				>
-					{musicPlayer.muted ? '🔇' : '🔊'}
+					{#if musicPlayer.muted}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3 2.5 2.5-1 1L15.5 13 13 15.5l-1-1 2.5-2.5L12 9.5l1-1 2.5 2.5L18 8.5l1 1z" /></svg>
+					{:else}
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12 3a4 4 0 0 0-2-3.5v7A4 4 0 0 0 16 12zm-2-7v2a6 6 0 0 1 0 12v2a8 8 0 0 0 0-16z" /></svg>
+					{/if}
 				</button>
 				<label class="music-volume">
 					<span class="music-sr">Volumen</span>
@@ -210,7 +218,7 @@
 					aria-pressed={musicPlayer.shuffle}
 					onclick={() => toggleMusicShuffle()}
 				>
-					⇄
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z" /></svg>
 				</button>
 				<button
 					type="button"
@@ -219,7 +227,12 @@
 					aria-pressed={musicPlayer.repeat !== 'off'}
 					onclick={() => cycleMusicRepeat()}
 				>
-					{musicPlayer.repeat === 'one' ? '1' : '↻'}
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z" />
+						{#if musicPlayer.repeat === 'one'}
+							<text x="12" y="15" text-anchor="middle" font-size="7" font-weight="700" fill="currentColor">1</text>
+						{/if}
+					</svg>
 				</button>
 			</div>
 			<details class="music-queue">
@@ -236,7 +249,7 @@
 									aria-label={`Quitar ${track.title} de la cola`}
 									onclick={() => removeFromMusicQueue(index)}
 								>
-									×
+									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z" /></svg>
 								</button>
 							</li>
 						{/each}
@@ -355,6 +368,15 @@
 	.music-control:hover {
 		border-color: var(--borde-suave);
 		color: var(--granate);
+	}
+	.music-control svg {
+		width: 20px;
+		height: 20px;
+		fill: currentColor;
+	}
+	.music-control--main svg {
+		width: 22px;
+		height: 22px;
 	}
 	.music-control[aria-pressed='true'] {
 		color: var(--naranja);
