@@ -566,20 +566,63 @@ func querySeriesSeasons(ctx context.Context, db *sql.DB, seriesID, userID int64,
 
 func queryNextSeriesEpisode(ctx context.Context, db *sql.DB, seriesID, userID int64, access libraryAccess) (*int64, error) {
 	var id int64
+	var progressUpdated string
+	var latestWatched sql.NullString
 	err := db.QueryRowContext(ctx, `
-		SELECT mi.id
+		SELECT mi.id, pp.updated_at,
+		       (SELECT MAX(ws.watched_at)
+		          FROM watch_state ws
+		          JOIN media_items mi2 ON mi2.id = ws.media_item_id
+		         WHERE ws.user_id = ? AND mi2.series_id = mi.series_id)
 		  FROM media_items mi
 		  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
 		  JOIN playback_progress pp
 		    ON pp.media_item_id = mi.id AND pp.user_id = ?
-		 WHERE mi.series_id = ? AND `+access.Clause("mi")+`
+		 WHERE mi.series_id = ? AND `+access.VideoClause("mi")+`
 		 ORDER BY pp.updated_at DESC, mi.id DESC
-		 LIMIT 1`, userID, seriesID).Scan(&id)
+		 LIMIT 1`, userID, userID, seriesID).Scan(&id, &progressUpdated, &latestWatched)
 	if err == nil {
-		return &id, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
+		if !latestWatched.Valid || progressUpdated >= latestWatched.String {
+			return &id, nil
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
+	}
+
+	var lastSeason, lastEpisode sql.NullInt64
+	err = db.QueryRowContext(ctx, `
+		SELECT mi.season, mi.episode
+		  FROM media_items mi
+		  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+		  JOIN watch_state ws
+		    ON ws.media_item_id = mi.id AND ws.user_id = ?
+		 WHERE mi.series_id = ? AND `+access.VideoClause("mi")+`
+		   AND mi.season IS NOT NULL AND mi.season > 0
+		 ORDER BY ws.watched_at DESC, mi.season DESC, mi.episode DESC, mi.id DESC
+		 LIMIT 1`, userID, seriesID).Scan(&lastSeason, &lastEpisode)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil && lastSeason.Valid && lastEpisode.Valid {
+		err = db.QueryRowContext(ctx, `
+			SELECT mi.id
+			  FROM media_items mi
+			  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+			  LEFT JOIN watch_state ws
+			    ON ws.media_item_id = mi.id AND ws.user_id = ?
+			 WHERE mi.series_id = ? AND `+access.VideoClause("mi")+`
+			   AND mi.season IS NOT NULL AND mi.season > 0
+			   AND ws.user_id IS NULL
+			   AND (mi.season > ? OR (mi.season = ? AND mi.episode > ?))
+			 ORDER BY mi.season, mi.episode IS NULL, mi.episode, mi.id
+			 LIMIT 1`, userID, seriesID,
+			lastSeason.Int64, lastSeason.Int64, lastEpisode.Int64).Scan(&id)
+		if err == nil {
+			return &id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 	}
 
 	err = db.QueryRowContext(ctx, `
@@ -588,8 +631,10 @@ func queryNextSeriesEpisode(ctx context.Context, db *sql.DB, seriesID, userID in
 		  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
 		  LEFT JOIN watch_state ws
 		    ON ws.media_item_id = mi.id AND ws.user_id = ?
-		 WHERE mi.series_id = ? AND `+access.Clause("mi")+` AND ws.user_id IS NULL
-		 ORDER BY mi.season IS NULL, mi.season, mi.episode IS NULL, mi.episode, mi.id
+		 WHERE mi.series_id = ? AND `+access.VideoClause("mi")+`
+		   AND ws.user_id IS NULL
+		 ORDER BY mi.season IS NULL, mi.season = 0, mi.season,
+		          mi.episode IS NULL, mi.episode, mi.id
 		 LIMIT 1`, userID, seriesID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

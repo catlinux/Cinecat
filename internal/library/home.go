@@ -48,16 +48,46 @@ func (a *API) handleHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	continueItems, err := queryHomeItems(r.Context(), a.db, `
+		WITH latest_watched AS (
+			SELECT mi.series_id AS watched_series_id, MAX(ws.watched_at) AS watched_at
+			  FROM media_items mi
+			  JOIN watch_state ws
+			    ON ws.media_item_id = mi.id AND ws.user_id = ?
+			 WHERE mi.series_id IS NOT NULL
+			   AND `+access.Clause("mi")+`
+			 GROUP BY mi.series_id
+		),
+		ranked_progress AS (
+			SELECT pp.media_item_id AS media_item_id,
+			       row_number() OVER (
+			           PARTITION BY mi.series_id
+			           ORDER BY pp.updated_at DESC, mi.id DESC
+			       ) AS rn
+			  FROM playback_progress pp
+			  JOIN media_items mi ON mi.id = pp.media_item_id
+			 WHERE pp.user_id = ?
+			   AND mi.series_id IS NOT NULL
+			   AND `+access.Clause("mi")+`
+		)
 		SELECT `+mediaItemColumns+watchedColumn+progressColumn+itemListColumns+`
 		  FROM media_items
 		  JOIN playback_progress pp
 		    ON pp.media_item_id = media_items.id AND pp.user_id = ?
 		  LEFT JOIN watch_state ws
 		    ON ws.media_item_id = media_items.id AND ws.user_id = ?
+		  LEFT JOIN latest_watched lw
+		    ON lw.watched_series_id = media_items.series_id
+		  LEFT JOIN ranked_progress rp
+		    ON rp.media_item_id = media_items.id
 		 WHERE media_items.kind IN ('movie', 'episode')
 		   AND `+access.Clause("media_items")+`
+		   AND (
+		         media_items.kind = 'movie'
+		         OR media_items.series_id IS NULL
+		         OR (rp.rn = 1 AND pp.updated_at >= COALESCE(lw.watched_at, ''))
+		       )
 		 ORDER BY pp.updated_at DESC, media_items.id DESC
-		 LIMIT 20`, user.ID, user.ID, user.ID, user.ID)
+		 LIMIT 20`, user.ID, user.ID, user.ID, user.ID, user.ID, user.ID)
 	if err != nil {
 		log.Printf("library: listar continuar viendo: %v", err)
 		writeJSONError(w, http.StatusInternalServerError, "error interno")
@@ -203,7 +233,7 @@ func queryHomeNextUp(
 	minimum := collectionMinimum(minCollectionItems...)
 	rows, err := db.QueryContext(ctx, `
 		WITH watched AS (
-			SELECT mi.series_id, MAX(ws.watched_at) AS activity
+			SELECT mi.series_id AS series_id, MAX(ws.watched_at) AS activity
 			  FROM media_items mi
 			  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
 			  JOIN watch_state ws
@@ -212,37 +242,98 @@ func queryHomeNextUp(
 			   AND `+access.VideoClause("mi")+`
 			 GROUP BY mi.series_id
 		),
-		in_progress AS (
-			SELECT DISTINCT mi.series_id
+		last_watched AS (
+			SELECT series_id, season AS last_season, episode AS last_episode
+			  FROM (
+			        SELECT mi.series_id AS series_id, mi.season AS season,
+			               mi.episode AS episode,
+			               row_number() OVER (
+			                   PARTITION BY mi.series_id
+			                   ORDER BY ws.watched_at DESC, mi.season DESC,
+			                            mi.episode DESC, mi.id DESC
+			               ) AS rn
+			          FROM media_items mi
+			          JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+			          JOIN watch_state ws
+			            ON ws.media_item_id = mi.id AND ws.user_id = ?
+			         WHERE mi.series_id IS NOT NULL
+			           AND mi.season IS NOT NULL AND mi.season > 0
+			           AND `+access.VideoClause("mi")+`
+			       )
+			 WHERE rn = 1
+		),
+		ranked_progress AS (
+			SELECT rp.series_id AS series_id, rp.updated_at AS updated_at,
+			       row_number() OVER (
+			           PARTITION BY rp.series_id
+			           ORDER BY rp.updated_at DESC, rp.media_item_id DESC
+			       ) AS rn
+			  FROM (
+			        SELECT mi.series_id AS series_id, mi.id AS media_item_id,
+			               pp.updated_at AS updated_at
+			          FROM playback_progress pp
+			          JOIN media_items mi ON mi.id = pp.media_item_id
+			          JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+			         WHERE pp.user_id = ?
+			           AND mi.series_id IS NOT NULL
+			           AND `+access.VideoClause("mi")+`
+			       ) rp
+		),
+		latest_watched AS (
+			SELECT mi.series_id AS series_id, MAX(ws.watched_at) AS watched_at
 			  FROM media_items mi
 			  JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
-			  JOIN playback_progress pp
-			    ON pp.media_item_id = mi.id AND pp.user_id = ?
+			  JOIN watch_state ws
+			    ON ws.media_item_id = mi.id AND ws.user_id = ?
 			 WHERE mi.series_id IS NOT NULL
 			   AND `+access.VideoClause("mi")+`
+			 GROUP BY mi.series_id
 		),
 		next_episode AS (
 			SELECT watched.series_id, watched.activity,
-			       (SELECT mi.id
-			          FROM media_items mi
-			          JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
-			         WHERE mi.series_id = watched.series_id
-			           AND `+access.VideoClause("mi")+`
-			           AND NOT EXISTS (
-			               SELECT 1 FROM watch_state w2
-			                WHERE w2.media_item_id = mi.id AND w2.user_id = ?)
-			         ORDER BY mi.season IS NULL, mi.season,
-			                  mi.episode IS NULL, mi.episode, mi.id
-			         LIMIT 1) AS episode_id
+			       COALESCE(
+			           (SELECT mi.id
+			              FROM media_items mi
+			              JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+			             WHERE mi.series_id = watched.series_id
+			               AND `+access.VideoClause("mi")+`
+			               AND mi.season IS NOT NULL AND mi.season > 0
+			               AND lw.last_season IS NOT NULL
+			               AND (mi.season > lw.last_season
+			                    OR (mi.season = lw.last_season AND mi.episode > lw.last_episode))
+			               AND NOT EXISTS (
+			                   SELECT 1 FROM watch_state w2
+			                    WHERE w2.media_item_id = mi.id AND w2.user_id = ?)
+			             ORDER BY mi.season, mi.episode IS NULL, mi.episode, mi.id
+			             LIMIT 1),
+			           (SELECT mi.id
+			              FROM media_items mi
+			              JOIN series s ON s.id = mi.series_id AND `+access.Clause("s")+`
+			             WHERE mi.series_id = watched.series_id
+			               AND `+access.VideoClause("mi")+`
+			               AND (mi.season IS NULL OR mi.season > 0)
+			               AND NOT EXISTS (
+			                   SELECT 1 FROM watch_state w2
+			                    WHERE w2.media_item_id = mi.id AND w2.user_id = ?)
+			             ORDER BY mi.season IS NULL, mi.season = 0, mi.season,
+			                      mi.episode IS NULL, mi.episode, mi.id
+			             LIMIT 1)
+			       ) AS episode_id
 			  FROM watched
+			  LEFT JOIN last_watched lw ON lw.series_id = watched.series_id
 			 WHERE NOT EXISTS (
-			     SELECT 1 FROM in_progress p WHERE p.series_id = watched.series_id)
+			     SELECT 1
+			       FROM ranked_progress rp
+			       LEFT JOIN latest_watched lw2 ON lw2.series_id = rp.series_id
+			      WHERE rp.series_id = watched.series_id
+			        AND rp.rn = 1
+			        AND rp.updated_at >= COALESCE(lw2.watched_at, ''))
 		)
 		SELECT series_id, episode_id, activity
 		  FROM next_episode
 		 WHERE episode_id IS NOT NULL
 		 ORDER BY activity DESC, series_id
-		 LIMIT 20`, userID, userID, userID)
+		 LIMIT 20`, userID, userID, userID, userID, userID, userID)
 	if err != nil {
 		return nil, err
 	}

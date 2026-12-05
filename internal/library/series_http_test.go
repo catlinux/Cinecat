@@ -359,6 +359,10 @@ func TestSeriesFichaTemporadaYNextEpisode(t *testing.T) {
 
 	anaID := progressUserID(t, ts.db, "ana")
 	setWatchState(t, ts.db, anaID, first)
+	if _, err := ts.db.Exec(`UPDATE watch_state SET watched_at = '2026-10-26T10:00:00Z'
+		WHERE user_id = ? AND media_item_id = ?`, anaID, first); err != nil {
+		t.Fatalf("fecha del primer episodio: %v", err)
+	}
 	status, body = libraryHTTPGet(t, seriesHTTPURL(ts, seriesID, ""), ts.token)
 	if status != http.StatusOK {
 		t.Fatalf("ficha con visto: %d %s", status, body)
@@ -1066,5 +1070,144 @@ func TestSeriesLetrasRespetaPermisos(t *testing.T) {
 		response.Letters[0].Letter != "A" || response.Letters[0].Offset != 0 ||
 		response.Letters[0].Count != 1 {
 		t.Fatalf("las letras de series deben respetar las bibliotecas visibles: %+v", response)
+	}
+}
+
+func homeForTest(t *testing.T, ts *libraryTestServer, token string) homeResponse {
+	t.Helper()
+	status, body := libraryHTTPGet(t, ts.URL+"/api/v1/home", token)
+	if status != http.StatusOK {
+		t.Fatalf("home: código = %d, cuerpo = %s", status, body)
+	}
+	var response homeResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		t.Fatalf("home: %v", err)
+	}
+	return response
+}
+
+func seriesDetailForTest(t *testing.T, ts *libraryTestServer, seriesID int64, token string) seriesDetailDTO {
+	t.Helper()
+	status, body := libraryHTTPGet(t, seriesHTTPURL(ts, seriesID, ""), token)
+	if status != http.StatusOK {
+		t.Fatalf("ficha de la serie %d: código = %d, cuerpo = %s", seriesID, status, body)
+	}
+	var detail seriesDetailDTO
+	if err := json.Unmarshal(body, &detail); err != nil {
+		t.Fatalf("ficha de la serie %d: %v", seriesID, err)
+	}
+	return detail
+}
+
+func TestNextUpYNextEpisodeIgnoranEspecialesConRegularesPendientes(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	libraryID := createLibrary(t, ts.db, t.TempDir())
+	seriesID := insertSeriesHTTPFixture(t, ts, seriesHTTPFixture{
+		libraryID: libraryID, folder: "Serie con especiales", title: "Serie con especiales",
+		displayTitle: "Serie con especiales", tmdbID: 1, metadataSource: "tmdb", matchStatus: "auto",
+	})
+	insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Especial", "s0e1", 0, 1,
+		"Especial", "", "")
+	first := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Piloto", "s1e1", 1, 1,
+		"Piloto", "", "")
+	second := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Segundo", "s1e2", 1, 2,
+		"Segundo", "", "")
+
+	anaID := progressUserID(t, ts.db, "ana")
+	setWatchState(t, ts.db, anaID, first)
+
+	home := homeForTest(t, ts, ts.token)
+	if len(home.NextUp) != 1 || home.NextUp[0].ID != second {
+		t.Fatalf("next_up debe ofrecer el episodio regular pendiente: %+v", home.NextUp)
+	}
+	detail := seriesDetailForTest(t, ts, seriesID, ts.token)
+	if detail.NextEpisode == nil || detail.NextEpisode.ID != second {
+		t.Fatalf("next_episode debe ser el episodio regular pendiente: %+v", detail.NextEpisode)
+	}
+}
+
+func TestNextUpYNextEpisodeAvanzanDesdeElUltimoEpisodioVisto(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	libraryID := createLibrary(t, ts.db, t.TempDir())
+	seriesID := insertSeriesHTTPFixture(t, ts, seriesHTTPFixture{
+		libraryID: libraryID, folder: "Serie desordenada", title: "Serie desordenada",
+		displayTitle: "Serie desordenada", tmdbID: 1, metadataSource: "tmdb", matchStatus: "auto",
+	})
+	insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Piloto", "s1e1", 1, 1,
+		"Piloto", "", "")
+	watched := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Estreno", "s2e1", 2, 1,
+		"Estreno", "", "")
+	next := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Continuacion", "s2e2", 2, 2,
+		"Continuacion", "", "")
+
+	anaID := progressUserID(t, ts.db, "ana")
+	setWatchState(t, ts.db, anaID, watched)
+
+	home := homeForTest(t, ts, ts.token)
+	if len(home.NextUp) != 1 || home.NextUp[0].ID != next {
+		t.Fatalf("next_up debe continuar después de S02E01: %+v", home.NextUp)
+	}
+	detail := seriesDetailForTest(t, ts, seriesID, ts.token)
+	if detail.NextEpisode == nil || detail.NextEpisode.ID != next {
+		t.Fatalf("next_episode debe continuar después de S02E01: %+v", detail.NextEpisode)
+	}
+}
+
+func TestProgresoAntiguoNoBloqueaNiDuplicaElSiguienteEpisodio(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	libraryID := createLibrary(t, ts.db, t.TempDir())
+	seriesID := insertSeriesHTTPFixture(t, ts, seriesHTTPFixture{
+		libraryID: libraryID, folder: "Serie con progreso antiguo", title: "Serie con progreso antiguo",
+		displayTitle: "Serie con progreso antiguo", tmdbID: 1, metadataSource: "tmdb", matchStatus: "auto",
+	})
+	first := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Piloto", "s1e1", 1, 1,
+		"Piloto", "", "")
+	watched := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Segundo", "s1e2", 1, 2,
+		"Segundo", "", "")
+	next := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Tercero", "s1e3", 1, 3,
+		"Tercero", "", "")
+
+	anaID := progressUserID(t, ts.db, "ana")
+	setProgressRow(t, ts.db, anaID, first, 60, 100, "2026-10-26T10:00:00Z")
+	setWatchState(t, ts.db, anaID, watched)
+	if _, err := ts.db.Exec(`UPDATE watch_state SET watched_at = '2026-10-26T11:00:00Z'
+		WHERE user_id = ? AND media_item_id = ?`, anaID, watched); err != nil {
+		t.Fatalf("fecha del segundo episodio: %v", err)
+	}
+
+	home := homeForTest(t, ts, ts.token)
+	for _, item := range home.Continue {
+		if item.ID == first {
+			t.Fatalf("un progreso anterior al último visto no debe aparecer en continue: %+v", home.Continue)
+		}
+	}
+	if len(home.NextUp) != 1 || home.NextUp[0].ID != next {
+		t.Fatalf("next_up debe ofrecer S01E03: %+v", home.NextUp)
+	}
+	detail := seriesDetailForTest(t, ts, seriesID, ts.token)
+	if detail.NextEpisode == nil || detail.NextEpisode.ID != next {
+		t.Fatalf("next_episode debe ofrecer S01E03: %+v", detail.NextEpisode)
+	}
+}
+
+func TestHomeContinueSoloMuestraElProgresoMasRecientePorSerie(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	libraryID := createLibrary(t, ts.db, t.TempDir())
+	seriesID := insertSeriesHTTPFixture(t, ts, seriesHTTPFixture{
+		libraryID: libraryID, folder: "Serie con dos progresos", title: "Serie con dos progresos",
+		displayTitle: "Serie con dos progresos",
+	})
+	first := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Piloto", "s1e1", 1, 1,
+		"Piloto", "", "")
+	second := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Segundo", "s1e2", 1, 2,
+		"Segundo", "", "")
+
+	anaID := progressUserID(t, ts.db, "ana")
+	setProgressRow(t, ts.db, anaID, first, 60, 100, "2026-10-26T10:00:00Z")
+	setProgressRow(t, ts.db, anaID, second, 30, 100, "2026-10-26T11:00:00Z")
+
+	home := homeForTest(t, ts, ts.token)
+	if len(home.Continue) != 1 || home.Continue[0].ID != second {
+		t.Fatalf("continue debe mostrar solo el progreso más reciente de la serie: %+v", home.Continue)
 	}
 }

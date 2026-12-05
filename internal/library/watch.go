@@ -63,8 +63,11 @@ func (a *API) setWatched(w http.ResponseWriter, r *http.Request, watched bool) {
 	}()
 
 	if watched {
-		_, err = tx.ExecContext(r.Context(),
-			`INSERT OR IGNORE INTO watch_state (user_id, media_item_id) VALUES (?, ?)`,
+		_, err = tx.ExecContext(r.Context(), `
+			INSERT INTO watch_state (user_id, media_item_id, watched_at)
+			VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+			ON CONFLICT (user_id, media_item_id) DO UPDATE SET
+				watched_at = excluded.watched_at`,
 			user.ID, id)
 		if err == nil {
 			_, err = tx.ExecContext(r.Context(),

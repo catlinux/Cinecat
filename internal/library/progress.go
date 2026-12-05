@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"math"
 	"net/http"
@@ -119,8 +120,16 @@ func (a *API) markWatchedAndClearProgress(ctx context.Context, userID, itemID in
 		_ = tx.Rollback()
 	}()
 
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO watch_state (user_id, media_item_id, watched_at)
+		VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+		ON CONFLICT (user_id, media_item_id) DO UPDATE SET
+			watched_at = excluded.watched_at`,
+		userID, itemID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO watch_state (user_id, media_item_id) VALUES (?, ?)`,
+		`DELETE FROM item_lists WHERE user_id = ? AND media_item_id = ? AND list = 'watchlist'`,
 		userID, itemID); err != nil {
 		return err
 	}
@@ -128,6 +137,16 @@ func (a *API) markWatchedAndClearProgress(ctx context.Context, userID, itemID in
 		`DELETE FROM playback_progress WHERE user_id = ? AND media_item_id = ?`,
 		userID, itemID); err != nil {
 		return err
+	}
+	var seriesID sql.NullInt64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT series_id FROM media_items WHERE id = ?`, itemID).Scan(&seriesID); err != nil {
+		return err
+	}
+	if seriesID.Valid {
+		if err := clearSeriesWatchlistIfWatched(ctx, tx, userID, seriesID.Int64); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

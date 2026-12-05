@@ -342,3 +342,35 @@ func TestProgressFiltroInProgress(t *testing.T) {
 		t.Fatalf("filtro inválido: código = %d, cuerpo = %s", status, body)
 	}
 }
+
+func TestProgressActualizaWatchedAtAlRepetirUnEpisodio(t *testing.T) {
+	ts := newLibraryHTTPTestServer(t)
+	libraryID := createLibrary(t, ts.db, t.TempDir())
+	seriesID := insertSeriesHTTPFixture(t, ts, seriesHTTPFixture{
+		libraryID: libraryID, folder: "Serie repetida", title: "Serie repetida",
+	})
+	episodeID := insertSeriesEpisodeHTTP(t, ts, libraryID, seriesID, "Piloto", "s1e1", 1, 1,
+		"Piloto", "", "")
+	userID := progressUserID(t, ts.db, "ana")
+	if _, err := ts.db.Exec(
+		`INSERT INTO watch_state (user_id, media_item_id, watched_at) VALUES (?, ?, ?)`,
+		userID, episodeID, "2020-01-01T00:00:00Z"); err != nil {
+		t.Fatalf("marcar visto antiguo: %v", err)
+	}
+
+	status, body := libraryHTTPDo(t, http.MethodPut, progressURL(ts, episodeID, ""), ts.token,
+		map[string]float64{"position_seconds": 540, "duration_seconds": 600})
+	if status != http.StatusNoContent {
+		t.Fatalf("repetir episodio: código = %d, cuerpo = %s", status, body)
+	}
+
+	var watchedAt string
+	if err := ts.db.QueryRow(
+		`SELECT watched_at FROM watch_state WHERE user_id = ? AND media_item_id = ?`,
+		userID, episodeID).Scan(&watchedAt); err != nil {
+		t.Fatalf("leer fecha de visionado: %v", err)
+	}
+	if watchedAt == "" || watchedAt == "2020-01-01T00:00:00Z" {
+		t.Fatalf("repetir un episodio debe actualizar watched_at: %q", watchedAt)
+	}
+}
