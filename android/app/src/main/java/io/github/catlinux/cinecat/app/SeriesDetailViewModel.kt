@@ -376,8 +376,11 @@ class SeriesDetailViewModel(
         val previousWatched = item.watched
         val next = !previousWatched
         val previousSeasonWatched = selected.watchedCount
+        val previousSeriesWatched = ready.series.watchedCount
         val optimisticCount = (selected.watchedCount + if (next) 1 else -1)
             .coerceIn(0L, selected.episodeCount)
+        val optimisticSeriesCount = (ready.series.watchedCount + if (next) 1 else -1)
+            .coerceIn(0L, ready.series.episodeCount)
         val updatedDetail = season.detail.copy(
             items = season.detail.items.map { episode ->
                 if (episode.id == itemId) episode.copy(watched = next) else episode
@@ -385,6 +388,7 @@ class SeriesDetailViewModel(
         )
         seasonCache[selected.season] = updatedDetail
         _state.value = ready.copy(
+            series = ready.series.copy(watchedCount = optimisticSeriesCount),
             seasons = ready.seasons.map { seasonInfo ->
                 if (seasonInfo.season == selected.season) {
                     seasonInfo.copy(watchedCount = optimisticCount)
@@ -399,7 +403,7 @@ class SeriesDetailViewModel(
                 if (next) setEpisodeWatched(itemId) else clearEpisodeWatched(itemId)
             }
             when (result) {
-                is ApiResult.Success -> Unit
+                is ApiResult.Success -> refreshSeriesSummary()
                 is ApiResult.HttpError, is ApiResult.NetworkError -> {
                     _state.update { current ->
                         if (current is SeriesDetailUiState.Ready) {
@@ -430,6 +434,9 @@ class SeriesDetailViewModel(
                                 seasonCache[selected.season] = rolledBackDetail
                             }
                             current.copy(
+                                series = current.series.copy(
+                                    watchedCount = previousSeriesWatched
+                                ),
                                 seasons = rolledBackSeasons,
                                 episodes = rolledBackDetail?.let(SeasonEpisodesState::Ready)
                                     ?: current.episodes
@@ -440,6 +447,27 @@ class SeriesDetailViewModel(
                     }
                     eventChannel.trySend(DetailAction.Watched)
                 }
+            }
+        }
+    }
+
+    private fun refreshSeriesSummary() {
+        scope.launch {
+            when (val result = safe { loadSeries() }) {
+                is ApiResult.Success -> {
+                    val refreshed = result.value
+                    _state.update { current ->
+                        if (current is SeriesDetailUiState.Ready) {
+                            current.copy(
+                                series = refreshed,
+                                seasons = sortedSeasons(refreshed.seasons)
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+                is ApiResult.HttpError, is ApiResult.NetworkError -> Unit
             }
         }
     }

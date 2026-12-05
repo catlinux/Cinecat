@@ -236,18 +236,19 @@ fun TvSeriesDetailContent(
     val firstTabFocusRequester = remember(series.id) { FocusRequester() }
     val similarFocusRequester = remember(series.id) { FocusRequester() }
     val nextEpisode = series.nextEpisode
+    val primaryEpisode = series.nextEpisode ?: state.episodeItems.firstOrNull()
     val hasSeasons = state.seasons.isNotEmpty()
     // El control de reproducción automática siempre está bajo la cabecera: es el primer paso al bajar.
     val nextFocusRequester = autoplayFocusRequester
-    val nextCode = nextEpisode?.let { next ->
-        formatEpisodeCode(next.season, next.episode).ifBlank {
-            next.episodeTitle ?: next.title
+    val primaryCode = primaryEpisode?.let { primary ->
+        formatEpisodeCode(primary.season, primary.episode).ifBlank {
+            primary.episodeTitle ?: primary.title
         }
     }
-    val nextPosition = nextEpisode?.progress?.positionSeconds?.takeIf { it > 0.0 }
-    val primaryLabel = nextCode?.let { code ->
+    val primaryPosition = primaryEpisode?.progress?.positionSeconds?.takeIf { it > 0.0 }
+    val primaryLabel = primaryCode?.let { code ->
         stringResource(
-            if (nextPosition != null) R.string.resume_episode else R.string.play_episode,
+            if (primaryPosition != null) R.string.resume_episode else R.string.play_episode,
             code
         )
     }
@@ -279,8 +280,8 @@ fun TvSeriesDetailContent(
                 watchlist = series.watchlist,
                 watched = state.seriesWatched,
                 watchedLabel = stringResource(R.string.series_watched),
-                onPrimary = nextEpisode?.let { next ->
-                    { onPlayEpisode(next.id, nextPosition ?: 0.0) }
+                onPrimary = primaryEpisode?.let { primary ->
+                    { onPlayEpisode(primary.id, primaryPosition ?: 0.0) }
                 },
                 secondaryLabel = if (nextEpisode != null && shouldOfferPlayFromStart(nextEpisode.progress)) {
                     stringResource(R.string.play_from_start)

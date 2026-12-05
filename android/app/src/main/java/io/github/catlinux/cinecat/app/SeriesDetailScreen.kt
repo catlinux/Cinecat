@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.CheckCircle as CheckCircleOutlined
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -767,14 +768,18 @@ internal fun EpisodeRow(
                     modifier = Modifier.focusRing(CircleShape)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CheckCircle,
+                        imageVector = if (item.watched) {
+                            Icons.Filled.CheckCircle
+                        } else {
+                            Icons.Outlined.CheckCircleOutlined
+                        },
                         contentDescription = stringResource(
                             if (item.watched) R.string.unmark_watched else R.string.mark_watched
                         ),
                         tint = if (item.watched) {
-                            MaterialTheme.colorScheme.heading
+                            MaterialTheme.colorScheme.secondary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
                         }
                     )
                 }

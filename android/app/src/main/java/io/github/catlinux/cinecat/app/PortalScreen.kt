@@ -63,6 +63,7 @@ fun PortalScreen(
     onOpenSeries: (Long) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    ReloadOnResume(viewModel::refresh)
     val widthDp = LocalConfiguration.current.screenWidthDp
     val tablet = useNavigationRail(widthDp)
     val horizontalPadding = if (tablet) 28.dp else 16.dp
