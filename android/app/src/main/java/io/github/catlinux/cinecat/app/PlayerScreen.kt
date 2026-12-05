@@ -8,6 +8,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -136,6 +137,9 @@ fun PlayerScreen(
     val rootFocus = remember { FocusRequester() }
     val segmentFocus = remember { FocusRequester() }
     val countdownFocus = remember { FocusRequester() }
+    // Sin foco en el árbol, onPreviewKeyEvent deja de recibir el mando: se
+    // vigila y se recupera en cuanto el foco se queda huérfano.
+    var rootHasFocus by remember { mutableStateOf(false) }
     val segmentButton = (state as? PlayerUiState.Ready)?.let { ready ->
         activeSegmentButton(
             positionSeconds = positionSeconds,
@@ -307,11 +311,16 @@ fun PlayerScreen(
         showTracks,
         inPip,
         isTelevision,
-        countdownSeconds
+        countdownSeconds,
+        controllerVisible,
+        rootHasFocus
     ) {
         val rootCanTakeFocus = !showTracks && !inPip && countdownSeconds == null &&
             !(isTelevision && showSegmentButton)
-        if (state is PlayerUiState.Ready && rootCanTakeFocus) {
+        if (state is PlayerUiState.Ready && rootCanTakeFocus && !rootHasFocus) {
+            // Tras cerrar un diálogo o panel, el foco anterior tarda un
+            // fotograma en soltarse; sin esta espera la petición se pierde.
+            withFrameNanos { }
             runCatching { rootFocus.requestFocus() }
         }
     }
@@ -379,13 +388,12 @@ fun PlayerScreen(
     }
 
     // Compose retiene el foco y las teclas no llegan a la PlayerView: el mando se
-    // gestiona aquí, antes que cualquier hijo.
+    // gestiona aquí, antes que cualquier hijo. onPreviewKeyEvent y onFocusChanged
+    // deben preceder a focusable() para observar también el propio FocusTargetNode.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .focusRequester(rootFocus)
-            .focusable()
             .onPreviewKeyEvent { event ->
                 if (inPip || state !is PlayerUiState.Ready || showTracks ||
                     countdownSeconds != null
@@ -428,6 +436,9 @@ fun PlayerScreen(
                 }
                 true
             }
+            .focusRequester(rootFocus)
+            .onFocusChanged { rootHasFocus = it.hasFocus }
+            .focusable()
     ) {
         when (val current = state) {
             PlayerUiState.Loading -> if (!inPip) {
@@ -475,6 +486,7 @@ fun PlayerScreen(
                     // con el foco; sin ocultarlo el mando no llega al panel.
                     showControls = !inPip && countdownSeconds == null,
                     keepAwake = keepAwake,
+                    isTelevision = isTelevision,
                     onControllerVisibilityChanged = { controllerVisible = it },
                     onCreated = { playerView = it }
                 )
@@ -491,7 +503,7 @@ fun PlayerScreen(
                     )
                 }
                 val button = segmentButton
-                if (showSegmentButton && button != null) {
+                if (showSegmentButton) {
                     Button(
                         onClick = {
                             if (button.action == SegmentAction.Next) {
@@ -579,6 +591,7 @@ private fun PlayerViewSurface(
     exoPlayer: ExoPlayer,
     showControls: Boolean,
     keepAwake: Boolean,
+    isTelevision: Boolean,
     onControllerVisibilityChanged: (Boolean) -> Unit,
     onCreated: (PlayerView) -> Unit
 ) {
@@ -589,6 +602,14 @@ private fun PlayerViewSurface(
                 useController = showControls
                 keepScreenOn = keepAwake
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
+                if (isTelevision) {
+                    // En TV el mando lo gestiona Compose: si la PlayerView o sus
+                    // botones toman el foco, al ocultarse el controlador Android
+                    // lo deja en el vacío y las teclas dejan de llegar.
+                    isFocusable = false
+                    isFocusableInTouchMode = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
                 setControllerVisibilityListener(
                     PlayerView.ControllerVisibilityListener { visibility ->
                         onControllerVisibilityChanged(visibility == View.VISIBLE)
@@ -601,6 +622,11 @@ private fun PlayerViewSurface(
             view.player = exoPlayer
             view.keepScreenOn = keepAwake
             view.useController = showControls
+            if (isTelevision) {
+                view.isFocusable = false
+                view.isFocusableInTouchMode = false
+                view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
             if (!showControls) {
                 view.hideController()
             }
