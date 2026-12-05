@@ -120,7 +120,7 @@
 		min-height: 40px;
 		padding: 0.45rem 0.65rem;
 		border: 1px solid var(--borde-suave);
-		border-radius: 3px;
+		border-radius: var(--radio-sm);
 		background: var(--superficie);
 		color: var(--texto-tenue);
 		font: inherit;
@@ -154,8 +154,10 @@
 		padding: 0.4rem;
 		border-radius: 50%;
 		background: rgb(28 13 15 / 78%);
-		color: var(--crema-clara);
+		color: var(--texto-sobre-oscuro);
 		box-shadow: 0 0.4rem 1rem -0.5rem var(--sombra);
+		backdrop-filter: blur(6px);
+		-webkit-backdrop-filter: blur(6px);
 	}
 	.list-toggle--small.list-toggle--active {
 		background: var(--dorado);

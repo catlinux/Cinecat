@@ -83,10 +83,10 @@
 	.playback-options {
 		margin: 1.2rem 0;
 		padding: 0.9rem 1rem;
-		border: 1px solid rgba(123, 30, 36, 0.22);
-		border-radius: 8px;
-		background: rgba(246, 234, 215, 0.35);
-		color: #2b1b15;
+		border: 1px solid var(--borde-suave);
+		border-radius: var(--radio-md);
+		background: var(--superficie-suave);
+		color: var(--tinta);
 	}
 	.playback-options h2 {
 		margin: 0 0 0.7rem;
@@ -107,10 +107,10 @@
 	select {
 		min-height: 40px;
 		padding: 0.4rem 0.5rem;
-		border: 1px solid rgba(80, 53, 38, 0.35);
-		border-radius: 6px;
-		background: #fffaf0;
-		color: #2b1b15;
+		border: 1px solid var(--borde-medio);
+		border-radius: var(--radio-sm);
+		background: var(--superficie);
+		color: var(--tinta);
 		font: inherit;
 	}
 	.visually-hidden {
@@ -124,17 +124,17 @@
 	.noscript-save {
 		min-height: 40px;
 		padding: 0.35rem 0.7rem;
-		border: 1px solid rgba(80, 53, 38, 0.35);
-		border-radius: 6px;
-		background: #7b1e24;
-		color: #fff4e1;
+		border: 1px solid var(--borde-medio);
+		border-radius: var(--radio-sm);
+		background: var(--boton-fondo);
+		color: var(--boton-texto);
 		font: inherit;
 		cursor: pointer;
 	}
 	.text-link {
 		border: 0;
 		background: none;
-		color: #7b1e24;
+		color: var(--granate);
 		text-decoration: underline;
 		cursor: pointer;
 		min-height: 40px;
