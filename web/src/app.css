@@ -616,10 +616,14 @@ footer {
 }
 
 .back {
-	display: inline-block;
-	margin-bottom: 1.3rem;
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	gap: 0.35rem;
+	margin: 0 0 1rem;
+	padding: 0.3rem 0;
 	font-size: 0.72rem;
-	letter-spacing: 0.14em;
+	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--granate);
 	text-decoration: none;
@@ -764,10 +768,9 @@ footer {
 	position: absolute;
 	z-index: 0;
 	inset: -1.5rem -1rem auto;
-	height: min(30rem, 65vh);
+	height: min(32rem, 70vh);
 	overflow: hidden;
-	border-radius: 4px;
-	opacity: 0.42;
+	border-radius: var(--radio-md);
 	pointer-events: none;
 }
 
@@ -775,18 +778,26 @@ footer {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
-	filter: saturate(0.75);
+	object-position: center 18%;
+	opacity: 0.62;
+	filter: saturate(0.85) contrast(1.02);
 }
 
 .detail-backdrop::after {
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(180deg, var(--superficie-suave) 0%, var(--crema) 92%);
-	background: linear-gradient(
-		180deg,
-		color-mix(in srgb, var(--crema) 62%, transparent) 0%,
-		var(--crema) 92%
-	);
+	background:
+		linear-gradient(
+			180deg,
+			transparent 0%,
+			color-mix(in srgb, var(--crema) 32%, transparent) 52%,
+			var(--crema) 100%
+		),
+		linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--crema) 72%, transparent) 0%,
+			transparent 55%
+		);
 	content: '';
 }
 
@@ -830,8 +841,18 @@ footer {
 	margin-top: 1.4rem;
 }
 
-.detail-actions .button,
+.detail-actions .button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 2.9rem;
+	margin: 0;
+	padding: 0.65rem 1.15rem;
+	border-radius: var(--radio-sm);
+}
+
 .detail-actions form {
+	display: flex;
 	margin: 0;
 }
 
@@ -2165,11 +2186,11 @@ footer {
 
 /* Panel de administración */
 .admin-shell {
-	display: grid;
-	grid-template-columns: 11rem minmax(0, 1fr);
-	gap: clamp(1.2rem, 3vw, 2.4rem);
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
 	width: 100%;
-	align-items: start;
+	align-items: stretch;
 }
 
 .admin-main {
@@ -2177,53 +2198,48 @@ footer {
 }
 
 .admin-nav {
-	position: sticky;
-	top: 1rem;
-	padding: 0.8rem;
-	border: 1px solid var(--borde-suave);
-	border-radius: 4px;
-	background: var(--superficie);
-}
-
-.admin-nav-title {
-	margin: 0 0 0.8rem;
-	color: var(--naranja);
-	font-size: 0.68rem;
-	font-weight: 700;
-	letter-spacing: 0.16em;
-	text-transform: uppercase;
+	display: flex;
+	gap: 0.35rem;
+	overflow-x: auto;
+	padding-bottom: 0.15rem;
+	border-bottom: 1px solid var(--borde-suave);
+	scrollbar-width: thin;
 }
 
 .admin-nav ul {
-	display: grid;
-	gap: 0.15rem;
+	display: flex;
+	gap: 0.35rem;
+	min-width: max-content;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
 .admin-nav-link {
-	display: flex;
+	display: inline-flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: 0.4rem;
-	padding: 0.45rem 0.5rem;
-	border-left: 2px solid transparent;
+	padding: 0.55rem 0.85rem;
+	border-bottom: 2px solid transparent;
+	border-radius: var(--radio-sm) var(--radio-sm) 0 0;
 	color: var(--texto-tenue);
-	font-size: 0.72rem;
-	font-weight: 600;
+	font-size: 0.82rem;
+	font-weight: 500;
+	letter-spacing: 0.01em;
 	text-decoration: none;
+	white-space: nowrap;
 }
 
 .admin-nav-link:hover {
-	border-left-color: var(--borde-medio);
+	background: var(--tinte);
 	color: var(--granate);
 }
 
 .admin-nav-active {
-	border-left-color: var(--naranja);
+	border-bottom-color: var(--granate);
 	background: var(--tinte);
-	color: var(--naranja);
+	color: var(--granate);
+	font-weight: 600;
 }
 
 .admin-nav-soon {
@@ -2707,28 +2723,12 @@ footer {
 }
 
 @media (max-width: 900px) {
-	.admin-shell {
-		grid-template-columns: 1fr;
-	}
-
-	.admin-nav {
-		position: static;
-		overflow-x: auto;
-	}
-
 	.admin-nav ul {
-		display: flex;
-		min-width: max-content;
+		gap: 0.25rem;
 	}
 
 	.admin-nav-link {
-		border-left: 0;
-		border-bottom: 2px solid transparent;
-		white-space: nowrap;
-	}
-
-	.admin-nav-active {
-		border-bottom-color: var(--naranja);
+		padding: 0.5rem 0.7rem;
 	}
 
 	.settings-page {

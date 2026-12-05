@@ -39,17 +39,51 @@
 		hasPhotos?: boolean;
 		versionLabel: string;
 	} = $props();
+
+	let mobileOpen = $state(false);
 </script>
 
-<aside class="side-nav">
-	<div class="side-brand">
-		<a class="side-wordmark" href="/">{ui.server_name}</a>
-		{#if ui.tagline}
-			<p class="side-tagline">{ui.tagline}</p>
-		{/if}
+<aside class="side-nav" class:side-open={mobileOpen}>
+	<div class="side-topbar">
+		<div class="side-brand">
+			<a class="side-wordmark" href="/">{ui.server_name}</a>
+			{#if ui.tagline}
+				<p class="side-tagline">{ui.tagline}</p>
+			{/if}
+		</div>
+		<button
+			class="side-menu-toggle"
+			type="button"
+			aria-expanded={mobileOpen}
+			aria-controls="side-nav-panel"
+			aria-label={mobileOpen ? 'Cerrar menú' : 'Abrir menú'}
+			onclick={() => (mobileOpen = !mobileOpen)}
+		>
+			{#if mobileOpen}
+				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+					<path
+						d="M6 6l12 12M18 6L6 18"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+					/>
+				</svg>
+			{:else}
+				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+					<path
+						d="M4 7h16M4 12h16M4 17h16"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+					/>
+				</svg>
+			{/if}
+		</button>
 	</div>
 
-	<nav aria-label="Principal">
+	<nav aria-label="Principal" id="side-nav-panel">
 		<ul class="side-links">
 			<li>
 				<a href="/" aria-current={isHome ? 'page' : undefined}>Inicio</a>
@@ -157,6 +191,32 @@
 		padding: 1.15rem 0.65rem 1.15rem clamp(0.75rem, 1.5vw, 1.1rem);
 		border-right: 1px solid var(--borde-suave);
 	}
+	.side-topbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.side-menu-toggle {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		padding: 0;
+		border: 1px solid var(--borde-medio);
+		border-radius: var(--radio-sm);
+		background: var(--superficie);
+		color: var(--granate);
+		cursor: pointer;
+	}
+	.side-menu-toggle:hover {
+		border-color: var(--granate);
+	}
+	.side-menu-toggle svg {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
 	.side-brand {
 		margin-bottom: 1rem;
 	}
@@ -192,29 +252,33 @@
 		list-style: none;
 	}
 	.side-links a,
+	.side-lists a,
 	.side-account a,
 	.side-account button {
 		display: flex;
 		align-items: center;
 		min-height: 40px;
-		padding: 0.35rem 0.4rem;
+		padding: 0.5rem 0.75rem;
 		border-left: 3px solid transparent;
+		border-radius: var(--radio-sm);
 		color: var(--texto-tenue);
-		font-size: 0.62rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
+		font-size: 0.82rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
 		text-decoration: none;
-		text-transform: uppercase;
 	}
 	.side-links a:hover,
+	.side-lists a:hover,
 	.side-account a:hover,
 	.side-account button:hover {
+		background: var(--tinte);
 		color: var(--granate);
 	}
 	.side-links a[aria-current='page'] {
 		border-left-color: var(--granate);
 		background: var(--tinte);
 		color: var(--granate);
+		font-weight: 600;
 	}
 	.side-lists {
 		display: flex;
@@ -224,26 +288,11 @@
 		padding-top: 0.65rem;
 		border-top: 1px solid var(--borde-suave);
 	}
-	.side-lists a {
-		display: flex;
-		align-items: center;
-		min-height: 40px;
-		padding: 0.35rem 0.4rem;
-		border-left: 3px solid transparent;
-		color: var(--texto-tenue);
-		font-size: 0.62rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-decoration: none;
-		text-transform: uppercase;
-	}
-	.side-lists a:hover {
-		color: var(--granate);
-	}
 	.side-lists a[aria-current='page'] {
-		border-left-color: var(--naranja);
+		border-left-color: var(--dorado);
 		background: var(--tinte);
 		color: var(--naranja);
+		font-weight: 600;
 	}
 	.side-account {
 		display: flex;
@@ -295,93 +344,47 @@
 			width: 100%;
 			height: auto;
 			overflow: visible;
-			padding: 1rem clamp(1rem, 4vw, 3rem) 0.85rem;
+			padding: 0.75rem clamp(1rem, 4vw, 3rem);
 			border-right: 0;
-			border-bottom: 2px solid var(--granate);
+			border-bottom: 1px solid var(--borde-suave);
 		}
 		.side-brand {
-			display: flex;
-			flex-wrap: wrap;
-			align-items: baseline;
-			gap: 0.35rem 1rem;
-			margin-bottom: 0.6rem;
+			margin-bottom: 0;
 		}
 		.side-wordmark {
 			font-size: 1.35rem;
 		}
 		.side-tagline {
-			font-size: 0.66rem;
-			letter-spacing: 0.16em;
+			display: none;
+		}
+		.side-menu-toggle {
+			display: inline-flex;
+		}
+		.side-nav:not(.side-open) nav,
+		.side-nav:not(.side-open) .side-foot {
+			display: none;
+		}
+		.side-nav nav {
+			flex: 0 1 auto;
+			margin-top: 0.85rem;
+			padding-top: 0.7rem;
+			border-top: 1px solid var(--borde-suave);
 		}
 		.side-links {
-			flex-direction: row;
-			flex-wrap: wrap;
-			gap: 0.15rem 0.55rem;
+			gap: 0.15rem;
 		}
 		.side-links a,
+		.side-lists a,
 		.side-account a,
 		.side-account button {
-			padding: 0.45rem 0.1rem;
-			border-left: 0;
-			border-bottom: 2px solid transparent;
-			font-size: 0.68rem;
-			letter-spacing: 0.12em;
-		}
-		.side-foot :global(.theme-toggle button) {
-			padding: 0.35rem 0.65rem;
-			font-size: 0.66rem;
-			letter-spacing: 0.08em;
-		}
-		.side-links a[aria-current='page'] {
-			border-left-color: transparent;
-			border-bottom-color: var(--granate);
-			background: transparent;
-		}
-		.side-lists {
-			flex-direction: row;
-			flex-wrap: wrap;
-			gap: 0.15rem 0.55rem;
-			margin-top: 0.5rem;
-			padding-top: 0.4rem;
-		}
-		.side-lists a {
-			padding: 0.45rem 0.1rem;
-			border-left: 0;
-			border-bottom: 2px solid transparent;
-			font-size: 0.68rem;
-			letter-spacing: 0.12em;
-		}
-		.side-lists a[aria-current='page'] {
-			border-left-color: transparent;
-			border-bottom-color: var(--naranja);
-			background: transparent;
-		}
-		.side-account {
-			flex-direction: row;
-			flex-wrap: wrap;
-			gap: 0.5rem 1rem;
-			margin-top: 0.5rem;
-			padding-top: 0.4rem;
-		}
-		.side-account a,
-		.side-account button {
-			border-bottom: 0;
-		}
-		.side-account .side-logout-form {
-			width: auto;
+			padding: 0.65rem 0.75rem;
+			font-size: 0.9rem;
 		}
 		.side-account .side-link-button {
-			width: auto;
-			border-left: 0;
-			border-bottom: 2px solid transparent;
+			width: 100%;
 		}
 		.side-foot {
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: center;
-			justify-content: space-between;
-			margin-top: 0.7rem;
-			padding-top: 0.6rem;
+			margin-top: 0.85rem;
 		}
 	}
 </style>

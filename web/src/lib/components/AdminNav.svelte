@@ -32,7 +32,6 @@
 </script>
 
 <nav class="admin-nav" aria-label="Administración">
-	<p class="admin-nav-title">Administración</p>
 	<ul>
 		{#each adminNavItems as item (item.href)}
 			<li>
