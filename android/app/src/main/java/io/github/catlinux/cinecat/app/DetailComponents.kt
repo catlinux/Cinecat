@@ -1,6 +1,7 @@
 package io.github.catlinux.cinecat.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -480,7 +481,10 @@ fun DetailCastRow(
 @Composable
 private fun DetailCastMember(credit: CastCredit) {
     Column(
-        modifier = Modifier.width(104.dp),
+        modifier = Modifier
+            .width(104.dp)
+            .focusRing(RoundedCornerShape(12.dp))
+            .focusable(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

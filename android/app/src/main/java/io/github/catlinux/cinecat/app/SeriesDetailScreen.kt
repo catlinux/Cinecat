@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -550,7 +551,9 @@ private fun SeriesActions(
 internal fun SeriesAutoplayControl(
     enabled: Boolean,
     horizontalPadding: androidx.compose.ui.unit.Dp,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    focusRequester: FocusRequester? = null,
+    downFocusRequester: FocusRequester? = null
 ) {
     Column(
         modifier = Modifier
@@ -562,6 +565,7 @@ internal fun SeriesAutoplayControl(
             text = stringResource(R.string.autoplay_next_title),
             style = MaterialTheme.typography.titleSmall
         )
+        val downTarget = downFocusRequester
         DetailActionChip(
             label = stringResource(
                 if (enabled) R.string.autoplay_on else R.string.autoplay_off
@@ -573,6 +577,15 @@ internal fun SeriesAutoplayControl(
                     contentDescription = null
                 )
             },
+            modifier = Modifier
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(
+                    if (downTarget != null && LocalIsTelevision.current) {
+                        Modifier.focusProperties { down = downTarget }
+                    } else {
+                        Modifier
+                    }
+                ),
             onClick = onToggle
         )
     }

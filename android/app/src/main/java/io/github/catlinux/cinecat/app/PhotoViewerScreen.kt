@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -83,6 +84,7 @@ private fun PhotoViewerContent(
     }
     var playing by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf(0f) }
+    var rootFocused by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
     val threshold = with(LocalDensity.current) { 48.dp.toPx() }
     val current = photos.getOrNull(index)
@@ -154,9 +156,10 @@ private fun PhotoViewerContent(
             .then(swipeModifier)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .focusRequester(rootFocus)
+            .onFocusChanged { rootFocused = it.isFocused }
             .focusable()
             .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) {
+                if (!rootFocused || event.type != KeyEventType.KeyDown) {
                     return@onPreviewKeyEvent false
                 }
                 when (event.key) {

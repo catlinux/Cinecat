@@ -231,15 +231,13 @@ fun TvSeriesDetailContent(
     val series = state.series
     val listState = rememberLazyListState()
     val initialFocusRequester = remember(series.id) { FocusRequester() }
+    val autoplayFocusRequester = remember(series.id) { FocusRequester() }
     val firstTabFocusRequester = remember(series.id) { FocusRequester() }
     val similarFocusRequester = remember(series.id) { FocusRequester() }
     val nextEpisode = series.nextEpisode
     val hasSeasons = state.seasons.isNotEmpty()
-    val nextFocusRequester = when {
-        hasSeasons -> firstTabFocusRequester
-        state.similar.isNotEmpty() -> similarFocusRequester
-        else -> null
-    }
+    // El control de reproducción automática siempre está bajo la cabecera: es el primer paso al bajar.
+    val nextFocusRequester = autoplayFocusRequester
     val nextCode = nextEpisode?.let { next ->
         formatEpisodeCode(next.season, next.episode).ifBlank {
             next.episodeTitle ?: next.title
@@ -303,7 +301,9 @@ fun TvSeriesDetailContent(
             SeriesAutoplayControl(
                 enabled = series.autoplayNext,
                 horizontalPadding = horizontalPadding,
-                onToggle = onToggleAutoplay
+                onToggle = onToggleAutoplay,
+                focusRequester = autoplayFocusRequester,
+                downFocusRequester = if (hasSeasons) firstTabFocusRequester else null
             )
         }
 

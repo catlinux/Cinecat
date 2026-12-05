@@ -35,14 +35,24 @@ import androidx.tv.material3.ButtonDefaults as TvButtonDefaults
  * Un campo de texto de una línea consume arriba y abajo para mover el cursor, y con el
  * mando de la TV no hay otra forma de salir de él: aquí esas flechas mueven el foco.
  * En el móvil no llegan flechas salvo con un teclado físico, donde también conviene.
+ * A la izquierda solo se sale cuando no hay nada escrito o en TV (teclado oculto),
+ * para no atrapar al usuario en el buscador.
  */
 @Composable
-fun Modifier.dpadFieldNavigation(): Modifier {
+fun Modifier.dpadFieldNavigation(value: String = ""): Modifier {
     val focusManager = LocalFocusManager.current
+    val television = LocalIsTelevision.current
     return onPreviewKeyEvent { event ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
             Key.DirectionDown -> FocusDirection.Down
+            Key.DirectionLeft -> {
+                if (television || value.isEmpty()) {
+                    FocusDirection.Left
+                } else {
+                    return@onPreviewKeyEvent false
+                }
+            }
             else -> return@onPreviewKeyEvent false
         }
         if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(direction)

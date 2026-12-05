@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -50,7 +51,8 @@ fun SearchScreen(
     val trimmedQuery = state.query.trim()
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+        withFrameNanos { }
+        runCatching { focusRequester.requestFocus() }
     }
 
     Column(
@@ -71,7 +73,7 @@ fun SearchScreen(
                 .fillMaxWidth()
                 .padding(top = 8.dp)
                 .focusRequester(focusRequester)
-                .dpadFieldNavigation()
+                .dpadFieldNavigation(state.query)
                 .tvKeyboardOnDemand(),
             singleLine = true,
             placeholder = { Text(stringResource(R.string.search_hint)) },
