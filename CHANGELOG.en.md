@@ -7,6 +7,26 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and ver
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-05
+
+### Added
+
+- Web and Android / Android TV: cinematic Hero Spotlight banner on the home screen with full-bleed backdrop, soft scrim gradient, and direct Play and Info actions.
+- Web: collapsible navigation drawer on mobile screens and instant debounced library filters (search, sort, and genre without an Apply button).
+
+### Changed
+
+- Web and Android / Android TV: "Marquesina Noir" visual redesign with improved dark-mode contrast (burgundy and gold palette, unified high-contrast headings), cleaner poster cards, golden progress bars, one-decimal TMDB ratings, and smooth crossfade/shimmer loading.
+- Web: compact audio and subtitle selector, distraction-free theater-mode player, monochrome icons in the music player bar, and horizontal tabs for admin navigation.
+- Android and Android TV: bundled Inter typography, forced dark mode on Android TV, softer backdrop scrim on TV detail views, player-controller-synced tracks selector, and elevated cards on the Account screen.
+
+### Fixed
+
+- Server: safe rollback when restoring items from the trash and full cleanup of associated subtitle files (`extra_paths`) on delete or purge.
+- Server: fixed race conditions and lock contention in HLS transcoding, symlink resolution in `SafePath`, race-free atomic WebVTT subtitle conversion, single-writer SQLite connection limit on disk, bounded rate-limiter table, 512 MiB disk quota for the TMDB image cache, and per-library access isolation on collections.
+- Web: reliable restart from the beginning (`?t=0`), preserved audio/quality/subtitle tracks when reloading playback, working next-episode transition, proper `hls.js` cleanup on fatal errors, timer leak guards on view unmount and proper `<dialog>` modal handling, parallel SSR loading, clearing session cookie on `401`, and tighter CSP headers plus numeric ID validation on photo and upload routes.
+- Android and Android TV: automatic pause and progress save when backgrounding the app without interrupting PiP, removal of main-thread SQLite reads in offline downloads with reactive list updates, APK filename sanitization and `Dispatchers.IO` execution with HTTP timeouts in the updater, and Android TV D-pad focus/navigation fixes.
+
 ## [0.67.3] - 2026-11-05
 
 ### Fixed

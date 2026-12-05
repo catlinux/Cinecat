@@ -7,6 +7,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Sin publicar]
 
+## [0.68.0] - 2026-12-05
+
+### Añadido
+
+- Web y Android / Android TV: escaparate cinematográfico (Hero Spotlight) en la portada con fondo a pantalla completa, degradado suave y botones directos de reproducción e información.
+- Web: menú de navegación colapsable en pantallas móviles y filtros de biblioteca reactivos en tiempo real (búsqueda, ordenación y género sin botón de aplicar).
+
+### Cambiado
+
+- Web y Android / Android TV: rediseño visual «Marquesina Noir» con mejor contraste en modo oscuro (paleta burdeos y dorado, titulares unificados con alto contraste), tarjetas de póster más limpias, barras de progreso doradas, notas TMDB con un decimal y carga suave con transición y esqueletos.
+- Web: selector de audio y subtítulos compacto, reproductor en modo teatro sin distracciones, iconos monocromos en la barra de música y navegación de administración en pestañas horizontales.
+- Android y Android TV: tipografía Inter integrada en la app, modo oscuro forzado en Android TV, velo suave en fichas de TV, selector de pistas sincronizado con los controles y tarjetas elevadas en la pantalla de cuenta.
+
+### Corregido
+
+- Servidor: rollback seguro al restaurar elementos desde la papelera y borrado completo de subtítulos asociados (`extra_paths`) al eliminar o vaciar la papelera.
+- Servidor: corrección de condiciones de carrera y bloqueos en transcodificación HLS, resolución de enlaces simbólicos en `SafePath`, conversión atómica de subtítulos WebVTT sin condiciones de carrera, límite de conexiones SQLite en disco, tope de entradas en el limitador de peticiones, cuota de disco (512 MiB) en la caché de imágenes TMDB y aislamiento por biblioteca en colecciones.
+- Web: reinicio correcto del reproductor desde el principio (`?t=0`), conservación de pistas y calidad al recargar la reproducción, paso al siguiente episodio funcional, limpieza de `hls.js` ante errores fatales, corrección de fugas de temporizadores al desmontar vistas y modales `<dialog>` bloqueantes, carga SSR en paralelo, borrado de cookie de sesión en `401` y endurecimiento de cabeceras CSP y validación de IDs en rutas de fotos y subidas.
+- Android y Android TV: pausa y guardado automático de progreso al salir de la app sin interrumpir el modo PiP, eliminación de lecturas SQLite en el hilo principal en descargas offline y actualización reactiva de la lista, saneado del nombre de archivo APK y ejecución en `Dispatchers.IO` con timeouts HTTP en el actualizador, y correcciones de navegación y foco con mando D-pad en Android TV.
+
 ## [0.67.3] - 2026-11-05
 
 ### Corregido
