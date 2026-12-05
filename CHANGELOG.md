@@ -7,6 +7,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Sin publicar]
 
+## [0.69.0] - 2026-12-05
+
+### Cambiado
+
+- Web y Android / Android TV: nueva identidad visual «Editorial Noir» en modo oscuro por defecto (carbón neutro `#0c0d11`, texto marfil y acento dorado champán `#d8b25c`, reservando la tipografía serif `Fraunces` únicamente para títulos grandes y usando `Inter` limpia en controles y datos) y modo claro opcional neutro sin tonos crema ni marrones.
+- Web: fichas de película, episodio y serie rediseñadas a ancho completo sin columna izquierda vacía, con insignias técnicas rápidas en la cabecera (calidad, códec, audio, tamaño y modo de reproducción) y enlaces IMDb/TMDB y colecciones integrados como chips.
+- Web: panel «Archivo y subtítulos» plegado por defecto con resumen en línea, tarjetas compactas por pista (sin tablas vacías ni rutas duplicadas) y selector de archivo estilizado para subir subtítulos.
+- Android y Android TV: distinción visual clara entre capítulos vistos (icono relleno dorado) y no vistos (círculo hueco atenuado) en la ficha de serie, y botón principal de reproducción siempre disponible en TV aunque la serie esté completa.
+
+### Corregido
+
+- Servidor: «Siguiente episodio» y «Continuar viendo» ya no son secuestrados por Especiales (Temporada 0), avanzan desde el último capítulo visto incluso al ver fuera de orden, no se bloquean por progresos antiguos de capítulos anteriores, muestran un único episodio en progreso por serie y actualizan `watched_at` al volver a ver un capítulo ya marcado.
+- Web y Android / Android TV: al finalizar un episodio o pulsar «Siguiente episodio» durante los créditos, el capítulo se marca siempre como completado aunque los créditos empiecen antes del 90 %.
+- Android y Android TV: el mando D-pad en el reproductor de TV responde al botón central (pausa/reproducción) a la primera pulsación incluso después de ocultarse los controles; `PortalScreen` recarga automáticamente al volver atrás; las recargas de Inicio y ficha de serie esperan a que termine el guardado de progreso pendiente; y los cambios de estado de episodio actualizan la cabecera de la serie.
+- Android y Android TV: corregida la carrera de arranque en frío en el comprobador de actualizaciones y reducido el intervalo automático de comprobación a 15 minutos; corregidos todos los errores de `lint` en CI.
+
 ## [0.68.0] - 2026-12-05
 
 ### Añadido

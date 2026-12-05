@@ -7,6 +7,22 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and ver
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-05
+
+### Changed
+
+- Web and Android / Android TV: new "Editorial Noir" visual identity with dark mode by default (deep neutral charcoal `#0c0d11`, warm ivory text, and champagne gold `#d8b25c` accent, reserving `Fraunces` serif for display titles only while using clean `Inter` across controls and metadata) plus a clean neutral optional light theme without cream or brown borders.
+- Web: full-width movie, episode, and series detail layouts with zero empty left column, quick technical summary badges in the Hero (quality, codec, audio, file size, and playback mode), and inline IMDb/TMDB and collection chips.
+- Web: "Archivo y subtítulos" technical panel is now collapsed by default with an inline summary, compact per-track cards (no sparse tables or duplicate file paths), and a styled subtitle file picker.
+- Android and Android TV: clear visual distinction between watched episodes (filled gold icon) and unwatched episodes (subtle hollow outline), plus a fallback primary Play button on TV when all episodes of a series are watched.
+
+### Fixed
+
+- Server: "Next Up" and "Continue Watching" are no longer hijacked by Specials (Season 0), advance from the most recently watched episode even when watching out of order, are no longer blocked by stale earlier progress, deduplicate in-progress episodes per series, and refresh `watched_at` when rewatching an already-watched episode.
+- Web and Android / Android TV: finishing an episode or clicking "Siguiente episodio" during credits now reliably marks the episode as completed even when credits start before 90%.
+- Android and Android TV: TV remote center/OK button now pauses/resumes on the first press even after player controls auto-hide; `PortalScreen` refreshes automatically on resume; Home and Series detail reloads wait for in-flight progress saves; and toggling an episode's watched state keeps the series header in sync.
+- Android and Android TV: fixed cold-start session race in the app updater, shortened automatic update checks to 15 minutes, and resolved all Android CI lint errors.
+
 ## [0.68.0] - 2026-12-05
 
 ### Added
