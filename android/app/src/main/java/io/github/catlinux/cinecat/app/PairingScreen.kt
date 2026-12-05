@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.catlinux.cinecat.core.data.PairingState
 import io.github.catlinux.cinecat.core.data.SessionRepository
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -105,7 +106,7 @@ fun PairingScreen(
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Text(
                 text = stringResource(R.string.pairing_title),
@@ -197,7 +198,7 @@ private fun TvWaitingLayout(pairing: PairingState.Waiting) {
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Text(
                 text = stringResource(R.string.pairing_title),
@@ -217,7 +218,7 @@ private fun TvWaitingLayout(pairing: PairingState.Waiting) {
             Text(
                 text = pairing.code,
                 style = MaterialTheme.typography.displayMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.heading,
                 maxLines = 1,
                 softWrap = false
             )
@@ -229,7 +230,7 @@ private fun TvWaitingLayout(pairing: PairingState.Waiting) {
             Text(
                 text = pairing.verificationUrl.substringBefore('?'),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Text(
                 text = stringResource(R.string.pairing_expires, remaining / 60, remaining % 60) +
@@ -277,7 +278,7 @@ private fun WaitingPairingContent(pairing: PairingState.Waiting, isTelevision: B
     Text(
         text = pairing.code,
         style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.heading,
         textAlign = TextAlign.Center
     )
     Image(
@@ -296,7 +297,7 @@ private fun WaitingPairingContent(pairing: PairingState.Waiting, isTelevision: B
     Text(
         text = verificationBase,
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.heading,
         textAlign = TextAlign.Center
     )
     Text(

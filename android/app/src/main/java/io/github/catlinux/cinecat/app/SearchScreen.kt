@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import io.github.catlinux.cinecat.ui.common.theme.heading
 
 @Composable
 fun SearchScreen(
@@ -64,7 +65,7 @@ fun SearchScreen(
             text = stringResource(R.string.nav_search),
             modifier = Modifier.padding(top = 16.dp),
             style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.heading
         )
         OutlinedTextField(
             value = state.query,
@@ -169,7 +170,7 @@ private fun SearchResults(
                 Text(
                     text = stringResource(R.string.nav_movies),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.heading,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
             }
@@ -192,7 +193,7 @@ private fun SearchResults(
                 Text(
                     text = stringResource(R.string.nav_series),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.heading,
                     modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)
                 )
             }

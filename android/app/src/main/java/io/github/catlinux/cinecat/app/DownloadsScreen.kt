@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.catlinux.cinecat.core.api.DownloadRecord
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.launch
 
 @Composable
@@ -161,7 +162,7 @@ private fun DownloadRow(
                 DownloadPhase.Completed -> Text(
                     text = stringResource(R.string.downloaded),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.heading
                 )
                 DownloadPhase.Failed -> Text(
                     text = stringResource(R.string.download_failed),

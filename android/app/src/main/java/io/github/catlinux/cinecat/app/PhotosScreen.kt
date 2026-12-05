@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.catlinux.cinecat.core.api.Library
 import io.github.catlinux.cinecat.core.api.PhotoItem
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -145,7 +146,7 @@ private fun PhotoLibraries(
             Text(
                 text = stringResource(R.string.nav_photos),
                 style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             if (libraries.isNotEmpty()) {
                 Text(
@@ -212,7 +213,7 @@ private fun PhotoLibraryCard(
             Text(
                 text = library.name,
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Text(
                 text = pluralStringResource(
@@ -282,7 +283,7 @@ private fun PhotoFolder(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.heading,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -311,7 +312,7 @@ private fun PhotoFolder(
             Text(
                 text = stringResource(R.string.photos_folders),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.heading,
                 modifier = Modifier.padding(
                     start = horizontalPadding,
                     end = horizontalPadding,
@@ -383,7 +384,7 @@ private fun PhotoFolderCard(
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.heading,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

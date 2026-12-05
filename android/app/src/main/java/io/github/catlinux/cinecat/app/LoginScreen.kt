@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.catlinux.cinecat.core.data.SessionRepository
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collect
 
@@ -82,7 +83,7 @@ fun LoginScreen(
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.heading
                 )
                 Text(
                     text = stringResource(R.string.login_title),

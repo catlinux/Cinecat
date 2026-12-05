@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.catlinux.cinecat.app.R
 import io.github.catlinux.cinecat.core.api.ClientUpdate
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -157,7 +158,7 @@ fun UpdateInstallingOverlay(version: String) {
                 Text(
                     text = stringResource(R.string.update_installing_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.heading,
                     textAlign = TextAlign.Center
                 )
                 Text(

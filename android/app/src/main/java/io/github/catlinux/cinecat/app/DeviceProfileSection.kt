@@ -72,7 +72,7 @@ fun DeviceProfileSection(
                 current.saveResult == DeviceProfileSaveResult.Saved -> Text(
                     text = stringResource(R.string.device_profile_saved),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.heading
                 )
                 current.saveResult == DeviceProfileSaveResult.Failed -> Text(
                     text = stringResource(R.string.device_profile_save_failed),

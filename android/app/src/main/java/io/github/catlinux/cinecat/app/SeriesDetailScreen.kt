@@ -620,7 +620,7 @@ internal fun SeasonTabs(
             .padding(top = 20.dp),
         edgePadding = horizontalPadding,
         containerColor = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.primary
+        contentColor = MaterialTheme.colorScheme.heading
     ) {
         seasons.forEachIndexed { index, season ->
             Tab(
@@ -668,7 +668,7 @@ internal fun SeasonHeader(
                 stringResource(R.string.season_number, detail.season)
             },
             style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.heading
         )
         if (season != null) {
             Text(
@@ -772,7 +772,7 @@ internal fun EpisodeRow(
                             if (item.watched) R.string.unmark_watched else R.string.mark_watched
                         ),
                         tint = if (item.watched) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.heading
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
@@ -815,7 +815,7 @@ internal fun EpisodeRow(
                             modifier = Modifier
                                 .fillMaxWidth(fraction)
                                 .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(MaterialTheme.colorScheme.secondary)
                         )
                     }
                 }

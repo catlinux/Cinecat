@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.catlinux.cinecat.core.api.CollectionDetail as ApiCollectionDetail
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -203,7 +204,7 @@ private fun CollectionInfo(
         Text(
             text = collection.name,
             style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.heading
         )
         val overview = collection.overview?.trim().orEmpty()
         if (overview.isNotEmpty()) {

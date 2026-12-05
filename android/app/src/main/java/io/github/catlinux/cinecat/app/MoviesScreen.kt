@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -79,7 +80,7 @@ fun MoviesScreen(
             Text(
                 text = stringResource(R.string.nav_movies),
                 style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Row(
                 modifier = Modifier

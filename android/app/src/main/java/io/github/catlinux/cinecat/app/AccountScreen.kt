@@ -169,7 +169,7 @@ fun AccountScreen(
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displayLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.heading
                 )
                 AccountCard(modifier = Modifier.fillMaxWidth()) {
                     Text(

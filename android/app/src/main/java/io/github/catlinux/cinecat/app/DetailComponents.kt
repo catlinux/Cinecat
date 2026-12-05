@@ -361,7 +361,7 @@ fun DetailSectionTitle(
         text = title,
         modifier = modifier,
         style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.primary
+        color = MaterialTheme.colorScheme.heading
     )
 }
 
@@ -515,7 +515,7 @@ private fun DetailCastMember(credit: CastCredit) {
                 Text(
                     text = castInitials(credit.name),
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.heading
                 )
             }
         }

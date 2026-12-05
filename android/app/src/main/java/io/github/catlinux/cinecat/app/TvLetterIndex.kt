@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.catlinux.cinecat.core.api.LetterIndex
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -128,7 +129,7 @@ private fun LetterButton(
                 lineHeight = 15.sp
             ),
             color = if (current) {
-                MaterialTheme.colorScheme.primary
+                MaterialTheme.colorScheme.heading
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             }
