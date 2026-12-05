@@ -1,6 +1,12 @@
 package io.github.catlinux.cinecat.app
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,11 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +40,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import io.github.catlinux.cinecat.core.api.MediaItem
 import io.github.catlinux.cinecat.core.api.PlaybackProgress
 import io.github.catlinux.cinecat.core.api.Series
@@ -195,32 +208,56 @@ private fun Artwork(
     modifier: Modifier,
     overlay: @Composable () -> Unit = {}
 ) {
+    val shape = RoundedCornerShape(10.dp)
+    var loading by remember(url) { mutableStateOf(url != null) }
+    var failed by remember(url) { mutableStateOf(false) }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = shape
             )
+    ) {
+        if (url == null || failed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        if (url != null) {
+        if (url != null && !failed) {
+            if (loading) {
+                ArtworkPlaceholder(
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                )
+            }
             AsyncImage(
-                model = url,
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
                 contentDescription = description,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight()
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                onLoading = { loading = true },
+                onSuccess = { loading = false },
+                onError = {
+                    loading = false
+                    failed = true
+                }
             )
         }
         Box(
@@ -231,6 +268,25 @@ private fun Artwork(
             overlay()
         }
     }
+}
+
+@Composable
+private fun ArtworkPlaceholder(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "artwork-placeholder")
+    val alpha by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "artwork-placeholder-alpha"
+    )
+    Box(
+        modifier = modifier.background(
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha)
+        )
+    )
 }
 
 @Composable
@@ -251,17 +307,19 @@ private fun EpisodeProgress(progress: PlaybackProgress?) {
 
 @Composable
 private fun ProgressBar(fraction: Float) {
+    val shape = RoundedCornerShape(2.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(4.dp)
+            .clip(shape)
             .background(Color.Black.copy(alpha = 0.45f))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth(fraction)
                 .fillMaxHeight()
-                .background(MaterialTheme.colorScheme.primary)
+                .background(MaterialTheme.colorScheme.secondary)
         )
     }
 }

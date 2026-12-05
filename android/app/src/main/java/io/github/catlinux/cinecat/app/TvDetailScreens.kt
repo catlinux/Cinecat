@@ -33,6 +33,7 @@ import io.github.catlinux.cinecat.core.api.MediaItem
 import io.github.catlinux.cinecat.core.api.Series
 import io.github.catlinux.cinecat.core.api.SeriesDetail
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import java.util.Locale
 
 @Composable
 fun TvMovieDetailContent(
@@ -525,7 +526,9 @@ private fun movieMetaLine(item: MediaItem): String {
     } else {
         null
     }
-    val rating = item.rating?.let { stringResource(R.string.rating_format, it.toString()) }
+    val rating = item.rating?.let {
+        stringResource(R.string.rating_format, String.format(Locale.getDefault(), "%.1f", it))
+    }
     return listOfNotNull(
         item.year?.toString(),
         formatRuntime(item.runtimeMinutes).takeIf { it.isNotEmpty() },
@@ -547,7 +550,9 @@ private fun seriesMetaLine(series: SeriesDetail): String {
     } else {
         null
     }
-    val rating = series.rating?.let { stringResource(R.string.rating_format, it.toString()) }
+    val rating = series.rating?.let {
+        stringResource(R.string.rating_format, String.format(Locale.getDefault(), "%.1f", it))
+    }
     return listOfNotNull(
         series.year?.toString(),
         counts,

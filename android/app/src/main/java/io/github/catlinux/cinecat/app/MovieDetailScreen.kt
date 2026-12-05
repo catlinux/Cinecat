@@ -48,6 +48,8 @@ import io.github.catlinux.cinecat.core.api.CastCredit
 import io.github.catlinux.cinecat.core.api.DownloadRecord
 import io.github.catlinux.cinecat.core.api.MediaItem
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import io.github.catlinux.cinecat.ui.common.theme.heading
+import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -316,7 +318,7 @@ private fun MovieInfoRow(
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             val original = item.originalTitle?.takeIf {
                 it.isNotBlank() && it != item.title
@@ -342,7 +344,10 @@ private fun MovieInfoRow(
             }
             item.rating?.let { rating ->
                 Text(
-                    text = stringResource(R.string.rating_format, rating.toString()),
+                    text = stringResource(
+                        R.string.rating_format,
+                        String.format(Locale.getDefault(), "%.1f", rating)
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )

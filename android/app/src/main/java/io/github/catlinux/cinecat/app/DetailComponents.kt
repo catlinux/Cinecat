@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.catlinux.cinecat.core.api.CastCredit
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import io.github.catlinux.cinecat.ui.common.theme.heading
 
 @Composable
 fun DetailBackButton(
@@ -219,7 +220,7 @@ fun TvDetailHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.heading,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

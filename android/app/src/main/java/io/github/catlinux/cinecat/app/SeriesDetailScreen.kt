@@ -64,6 +64,8 @@ import io.github.catlinux.cinecat.core.api.MediaItem
 import io.github.catlinux.cinecat.core.api.Season
 import io.github.catlinux.cinecat.core.api.SeriesDetail
 import io.github.catlinux.cinecat.core.api.tmdbImage
+import io.github.catlinux.cinecat.ui.common.theme.heading
+import java.util.Locale
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -444,7 +446,7 @@ private fun SeriesInfoRow(
             Text(
                 text = series.title,
                 style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             val original = series.originalTitle?.takeIf {
                 it.isNotBlank() && it != series.title
@@ -464,7 +466,10 @@ private fun SeriesInfoRow(
             }
             series.rating?.let { rating ->
                 Text(
-                    text = stringResource(R.string.rating_format, rating.toString()),
+                    text = stringResource(
+                        R.string.rating_format,
+                        String.format(Locale.getDefault(), "%.1f", rating)
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.secondary
                 )
