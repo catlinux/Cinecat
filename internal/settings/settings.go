@@ -423,7 +423,7 @@ var definitions = []Definition{
 		Label:       "Tema por defecto",
 		Description: "Tema inicial cuando no hay una preferencia guardada.",
 		Type:        TypeEnum,
-		Default:     "system",
+		Default:     "dark",
 		Options: []Option{
 			{Value: "system", Label: "Sistema"},
 			{Value: "light", Label: "Claro"},
@@ -437,7 +437,7 @@ var definitions = []Definition{
 		Label:       "Color de acento",
 		Description: "Color de acento de la interfaz.",
 		Type:        TypeEnum,
-		Default:     "granate",
+		Default:     "dorado",
 		Options: []Option{
 			{Value: "granate", Label: "Granate"},
 			{Value: "naranja", Label: "Naranja"},

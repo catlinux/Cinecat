@@ -106,8 +106,8 @@ describe('ajustes públicos de la interfaz', () => {
 			nav_layout: 'side',
 			show_collections: true,
 			show_series: true,
-			theme_default: 'system',
-			accent: 'granate',
+			theme_default: 'dark',
+			accent: 'dorado',
 			grid_columns: 6,
 			grid_rows: 8,
 			row_columns: 6
