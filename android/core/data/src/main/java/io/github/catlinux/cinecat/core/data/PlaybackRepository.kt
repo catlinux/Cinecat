@@ -6,10 +6,15 @@ import io.github.catlinux.cinecat.core.api.ItemPreferences
 import io.github.catlinux.cinecat.core.api.PlayResponse
 import io.github.catlinux.cinecat.core.api.PreferencesPatch
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 class PlaybackRepository(
     private val apiProvider: () -> CinecatApi?
 ) {
+    private val pendingSaves = ConcurrentHashMap.newKeySet<CompletableDeferred<Unit>>()
+
     suspend fun play(
         id: Long,
         caps: String? = null,
@@ -25,8 +30,22 @@ class PlaybackRepository(
         id: Long,
         position: Double,
         duration: Double
-    ): ApiResult<Unit> = withApi {
-        it.saveProgress(id, position, duration)
+    ): ApiResult<Unit> {
+        val pending = CompletableDeferred<Unit>()
+        pendingSaves.add(pending)
+        return try {
+            withApi { it.saveProgress(id, position, duration) }
+        } finally {
+            pending.complete(Unit)
+            pendingSaves.remove(pending)
+        }
+    }
+
+    /** Espera a que terminen los guardados en curso, sin colgarse si no hay red. */
+    suspend fun awaitPendingSaves(timeoutMillis: Long = 1500L) {
+        withTimeoutOrNull(timeoutMillis) {
+            pendingSaves.toList().forEach { it.await() }
+        }
     }
 
     suspend fun itemPreferences(id: Long): ApiResult<ItemPreferences> = withApi {

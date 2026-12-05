@@ -195,6 +195,7 @@ class PlayerViewModel(
     private var loadJob: Job? = null
     private var fallbackAttempted = false
     private var initialPreferences: ItemPreferences? = null
+    private var completedReported = false
 
     init {
         if (localUri != null) {
@@ -207,6 +208,7 @@ class PlayerViewModel(
     fun load() {
         loadJob?.cancel()
         fallbackAttempted = false
+        completedReported = false
         if (localUri != null) {
             _state.value = localReadyState()
             return
@@ -309,12 +311,29 @@ class PlayerViewModel(
     }
 
     fun saveProgress(position: Double, duration: Double) {
+        if (completedReported) {
+            return
+        }
         if (!position.isFinite() || !duration.isFinite() || duration <= 0.0) {
             return
         }
         val safePosition = position.coerceAtLeast(0.0)
         scope.launch {
             safe { persistProgress(safePosition, duration) }
+        }
+    }
+
+    // Con position == duration el servidor da el episodio por visto y descarta
+    // el progreso parcial; también vale para descargas locales.
+    fun markCompleted(durationSeconds: Double = 0.0) {
+        completedReported = true
+        val d = if (durationSeconds.isFinite() && durationSeconds > 0.0) {
+            durationSeconds
+        } else {
+            1.0
+        }
+        scope.launch {
+            safe { persistProgress(d, d) }
         }
     }
 

@@ -119,15 +119,16 @@ class AppContainer(context: Context) {
             scope = appScope
         )
         repositoryRef = sessionRepository
-        libraryRepository = LibraryRepository(
-            apiProvider = {
-                sessionRepository.currentServer()?.let { origin -> createApi(origin, client) }
-            }
-        )
         playbackRepository = PlaybackRepository(
             apiProvider = {
                 sessionRepository.currentServer()?.let { origin -> createApi(origin, client) }
             }
+        )
+        libraryRepository = LibraryRepository(
+            apiProvider = {
+                sessionRepository.currentServer()?.let { origin -> createApi(origin, client) }
+            },
+            awaitPendingSaves = { playbackRepository.awaitPendingSaves() }
         )
         deviceProfileRepository = DeviceProfileRepository(
             apiProvider = {

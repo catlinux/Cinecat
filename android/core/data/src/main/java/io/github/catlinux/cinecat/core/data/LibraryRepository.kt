@@ -55,9 +55,13 @@ data class PortalRowData(
 data class PortalData(val rows: List<PortalRowData>)
 
 class LibraryRepository(
-    private val apiProvider: () -> CinecatApi?
+    private val apiProvider: () -> CinecatApi?,
+    private val awaitPendingSaves: suspend () -> Unit = {}
 ) {
-    suspend fun home(): ApiResult<HomeResponse> = withApi { it.home() }
+    suspend fun home(): ApiResult<HomeResponse> {
+        awaitPendingSaves()
+        return withApi { it.home() }
+    }
 
     suspend fun sections(): ApiResult<SectionsResponse> = withApi { it.sections() }
 
@@ -111,7 +115,10 @@ class LibraryRepository(
         )
     }
 
-    suspend fun item(id: Long): ApiResult<MediaItem> = withApi { it.item(id) }
+    suspend fun item(id: Long): ApiResult<MediaItem> {
+        awaitPendingSaves()
+        return withApi { it.item(id) }
+    }
 
     suspend fun itemSimilar(
         id: Long,
@@ -138,12 +145,14 @@ class LibraryRepository(
         )
     }
 
-    suspend fun seriesDetail(id: Long): ApiResult<SeriesDetail> = withApi {
-        it.seriesDetail(id)
+    suspend fun seriesDetail(id: Long): ApiResult<SeriesDetail> {
+        awaitPendingSaves()
+        return withApi { it.seriesDetail(id) }
     }
 
-    suspend fun season(id: Long, n: Int): ApiResult<SeasonDetail> = withApi {
-        it.season(id, n)
+    suspend fun season(id: Long, n: Int): ApiResult<SeasonDetail> {
+        awaitPendingSaves()
+        return withApi { it.season(id, n) }
     }
 
     suspend fun seriesAutoplay(id: Long): ApiResult<SeriesAutoplayResponse> =
@@ -229,6 +238,7 @@ class LibraryRepository(
     }
 
     suspend fun portal(): ApiResult<PortalData> {
+        awaitPendingSaves()
         val api = apiProvider()
             ?: return ApiResult.NetworkError(IOException("No hay servidor configurado"))
         val home = when (val result = api.home()) {

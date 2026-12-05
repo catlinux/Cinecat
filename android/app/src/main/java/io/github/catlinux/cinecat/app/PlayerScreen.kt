@@ -163,6 +163,7 @@ fun PlayerScreen(
     fun playNextNow() {
         val next = (state as? PlayerUiState.Ready)?.nextEpisode ?: return
         countdownSeconds = null
+        viewModel.markCompleted(exoPlayer.duration / 1000.0)
         onPlayNext(next.id)
     }
 
@@ -232,9 +233,13 @@ fun PlayerScreen(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState != Player.STATE_ENDED || latestInPip ||
-                    countdownSeconds != null
-                ) {
+                if (playbackState != Player.STATE_ENDED) {
+                    return
+                }
+                // Fin de episodio: se marca visto siempre, aunque el salto al
+                // siguiente esté desactivado o estemos en PiP.
+                viewModel.markCompleted(exoPlayer.duration / 1000.0)
+                if (latestInPip || countdownSeconds != null) {
                     return
                 }
                 val ready = latestState as? PlayerUiState.Ready ?: return
@@ -507,6 +512,7 @@ fun PlayerScreen(
                     Button(
                         onClick = {
                             if (button.action == SegmentAction.Next) {
+                                viewModel.markCompleted(exoPlayer.duration / 1000.0)
                                 current.nextEpisode?.let { onPlayNext(it.id) }
                             } else {
                                 positionSeconds = button.endSeconds
