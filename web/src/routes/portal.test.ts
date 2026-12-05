@@ -365,6 +365,29 @@ describe('portal', () => {
 		expect(body).not.toContain('Siguiente episodio');
 	});
 
+	it('muestra el hero spotlight con enlace a reproducir y a la ficha', () => {
+		const { body } = render(PortalPage, { props: { data: portalData() } });
+
+		expect(body).toContain('portal-spotlight');
+		expect(body).toContain('id="spotlight-title"');
+		expect(body).toContain('El Padrino: Parte II');
+		expect(body).toContain('★ 8,7');
+		expect(body).toContain('href="/items/10/play"');
+		expect(body).toContain('href="/items/10"');
+		expect(body).toContain('Ver ficha');
+	});
+
+	it('usa lo último añadido como spotlight cuando no hay progreso', () => {
+		const { body } = render(PortalPage, {
+			props: { data: portalData({ continueWatching: [], nextUp: [] }) }
+		});
+
+		expect(body).toContain('portal-spotlight');
+		expect(body).toContain('href="/items/9/play"');
+		expect(body).toContain('href="/items/9"');
+		expect(body).toContain('Reproducir');
+	});
+
 	it('añade la categoría Vídeos y usa VideoCard en Continuar viendo', () => {
 		const withClips = render(PortalPage, {
 			props: {
