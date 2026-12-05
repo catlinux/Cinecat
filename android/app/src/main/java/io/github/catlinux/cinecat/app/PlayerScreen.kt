@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -75,6 +76,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import io.github.catlinux.cinecat.core.api.NextEpisode
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import java.util.Locale
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
@@ -120,6 +122,11 @@ fun PlayerScreen(
     var tracks by remember(exoPlayer) { mutableStateOf<Tracks?>(null) }
     var appliedAudioStream by remember(exoPlayer) { mutableStateOf<String?>(null) }
     var showTracks by remember { mutableStateOf(false) }
+    // Visibilidad real del controlador de la PlayerView: el botón de pistas la
+    // sigue para no quedar flotando sobre el vídeo cuando los controles se ocultan.
+    // Arranca visible porque los controles se muestran al empezar la reproducción;
+    // el listener los oculta en cuanto se desvanecen.
+    var controllerVisible by remember { mutableStateOf(true) }
     var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var positionSeconds by remember(exoPlayer) { mutableStateOf(0.0) }
     var segmentFocused by remember { mutableStateOf(false) }
@@ -404,7 +411,15 @@ fun PlayerScreen(
                     Key.DirectionLeft, Key.MediaRewind -> exoPlayer::seekBack
                     Key.DirectionRight, Key.MediaFastForward -> exoPlayer::seekForward
                     Key.DirectionDown -> { {} }
-                    Key.DirectionUp, Key.Menu -> { { showTracks = true } }
+                    Key.DirectionUp, Key.Menu -> {
+                        // Solo abre pistas si los controles están a la vista; si
+                        // no, la pulsación sirve para mostrarlos.
+                        if (controllerVisible) {
+                            { showTracks = true }
+                        } else {
+                            { playerView?.showController() }
+                        }
+                    }
                     else -> return@onPreviewKeyEvent false
                 }
                 if (event.type == KeyEventType.KeyDown) {
@@ -460,6 +475,7 @@ fun PlayerScreen(
                     // con el foco; sin ocultarlo el mando no llega al panel.
                     showControls = !inPip && countdownSeconds == null,
                     keepAwake = keepAwake,
+                    onControllerVisibilityChanged = { controllerVisible = it },
                     onCreated = { playerView = it }
                 )
                 val countdown = countdownSeconds
@@ -503,18 +519,21 @@ fun PlayerScreen(
                     }
                 }
                 if (!inPip) {
-                    TextButton(
-                        onClick = { showTracks = true },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(16.dp)
-                            .background(
-                                color = Color.Black.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(8.dp)
-                            ),
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
-                    ) {
-                        Text(stringResource(R.string.player_tracks))
+                    if (controllerVisible) {
+                        TextButton(
+                            onClick = { showTracks = true },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp)
+                                .background(
+                                    color = Color.Black.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .focusRing(RoundedCornerShape(8.dp)),
+                            colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+                        ) {
+                            Text(stringResource(R.string.player_tracks))
+                        }
                     }
                     if (showTracks) {
                         TrackDialog(
@@ -560,6 +579,7 @@ private fun PlayerViewSurface(
     exoPlayer: ExoPlayer,
     showControls: Boolean,
     keepAwake: Boolean,
+    onControllerVisibilityChanged: (Boolean) -> Unit,
     onCreated: (PlayerView) -> Unit
 ) {
     AndroidView(
@@ -569,6 +589,11 @@ private fun PlayerViewSurface(
                 useController = showControls
                 keepScreenOn = keepAwake
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
+                setControllerVisibilityListener(
+                    PlayerView.ControllerVisibilityListener { visibility ->
+                        onControllerVisibilityChanged(visibility == View.VISIBLE)
+                    }
+                )
                 onCreated(this)
             }
         },
@@ -676,9 +701,20 @@ private fun TrackDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.player_tracks)) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(16.dp),
+        title = {
+            Text(
+                text = stringResource(R.string.player_tracks),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.heading
+            )
+        },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.focusRing(RoundedCornerShape(8.dp))
+            ) {
                 Text(stringResource(R.string.back))
             }
         },
@@ -694,7 +730,8 @@ private fun TrackDialog(
                 groups.filter { it.type == C.TRACK_TYPE_AUDIO }.forEach { group ->
                     Text(
                         text = stringResource(R.string.player_audio),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.heading
                     )
                     TrackGroupRows(
                         player = player,
@@ -709,7 +746,8 @@ private fun TrackDialog(
                 groups.filter { it.type == C.TRACK_TYPE_TEXT }.forEach { group ->
                     Text(
                         text = stringResource(R.string.player_subtitles),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.heading
                     )
                     TrackGroupRows(
                         player = player,
@@ -726,10 +764,14 @@ private fun TrackDialog(
                 if (shownBurnSubtitles.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.player_image_subtitles),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.heading
                     )
                     shownBurnSubtitles.forEach { subtitle ->
-                        TextButton(onClick = { onBurnSubtitleSelected(subtitle.id) }) {
+                        TextButton(
+                            onClick = { onBurnSubtitleSelected(subtitle.id) },
+                            modifier = Modifier.focusRing(RoundedCornerShape(8.dp))
+                        ) {
                             Text(
                                 if (subtitle.selected) {
                                     stringResource(R.string.player_track_selected, subtitle.label)
@@ -748,7 +790,8 @@ private fun TrackDialog(
                                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                                     .build()
                             onSubtitleSelected("")
-                        }
+                        },
+                        modifier = Modifier.focusRing(RoundedCornerShape(8.dp))
                     ) {
                         Text(stringResource(R.string.player_disable_subtitles))
                     }
@@ -796,7 +839,8 @@ private fun TrackGroupRows(
                 )
                 player.trackSelectionParameters = parameters.build()
                 onSelected(format, firstIndex + index)
-            }
+            },
+            modifier = Modifier.focusRing(RoundedCornerShape(8.dp))
         ) {
             Text(
                 if (selected) {

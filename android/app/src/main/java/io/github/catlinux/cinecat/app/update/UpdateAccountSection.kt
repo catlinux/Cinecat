@@ -39,6 +39,7 @@ import io.github.catlinux.cinecat.app.BuildConfig
 import io.github.catlinux.cinecat.app.PrimaryActionButton
 import io.github.catlinux.cinecat.app.R
 import io.github.catlinux.cinecat.app.SecondaryActionButton
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -63,7 +64,7 @@ fun AccountUpdateSection(
         Text(
             text = stringResource(R.string.update_section),
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.heading
         )
         Text(
             text = stringResource(R.string.version_format, BuildConfig.VERSION_NAME),

@@ -179,8 +179,9 @@ fun TvDetailHeader(
     val showSecondary = showPrimary && secondary != null && secondaryAction != null
     Box(modifier = Modifier.fillMaxWidth()) {
         DetailBackdrop(title = title, url = backdropUrl, height = 380.dp)
-        // Velo crema opaco a la izquierda: los datos y la sinopsis van encima y,
-        // sobre fondos claros, no se leían.
+        // Velo progresivo: opaco bajo los datos y casi transparente a la derecha
+        // para que el fanart respire, con un fundido inferior que lo une con la
+        // fila siguiente sin corte brusco.
         val veil = MaterialTheme.colorScheme.background
         // matchParentSize: dentro de un LazyColumn fillMaxSize no tiene altura máxima.
         Box(
@@ -188,9 +189,15 @@ fun TvDetailHeader(
                 .matchParentSize()
                 .background(
                     Brush.horizontalGradient(
-                        0f to veil.copy(alpha = 0.96f),
-                        0.6f to veil.copy(alpha = 0.88f),
-                        1f to veil.copy(alpha = 0.35f)
+                        0f to veil.copy(alpha = 0.88f),
+                        0.52f to veil.copy(alpha = 0.62f),
+                        1f to veil.copy(alpha = 0.12f)
+                    )
+                )
+                .background(
+                    Brush.verticalGradient(
+                        0.68f to Color.Transparent,
+                        1f to veil
                     )
                 )
         )

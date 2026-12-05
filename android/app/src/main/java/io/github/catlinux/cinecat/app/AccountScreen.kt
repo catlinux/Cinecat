@@ -1,8 +1,10 @@
 package io.github.catlinux.cinecat.app
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -31,6 +36,7 @@ import io.github.catlinux.cinecat.app.update.AccountUpdateSection
 import io.github.catlinux.cinecat.app.update.AppUpdater
 import io.github.catlinux.cinecat.core.data.SessionRepository
 import io.github.catlinux.cinecat.core.data.SessionState
+import io.github.catlinux.cinecat.ui.common.theme.heading
 import kotlinx.coroutines.launch
 
 @Composable
@@ -47,6 +53,9 @@ fun AccountScreen(
     val scope = rememberCoroutineScope()
     val server = session.server.toString().removeSuffix("/")
     val updateFocusRequester = remember { FocusRequester() }
+    val deviceProfileState by deviceProfileViewModel.state.collectAsState()
+    val showDeviceProfile = deviceProfileState is DeviceProfileUiState.Ready ||
+        deviceProfileState is DeviceProfileUiState.Error
 
     LaunchedEffect(isTelevision) {
         if (isTelevision) {
@@ -76,14 +85,11 @@ fun AccountScreen(
                 horizontalArrangement = Arrangement.spacedBy(48.dp),
                 verticalAlignment = Alignment.Top
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                AccountCard(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.account_title),
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.heading
                     )
                     Text(
                         text = stringResource(R.string.home_signed_in_as, session.user),
@@ -120,15 +126,21 @@ fun AccountScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    AccountUpdateSection(
-                        updater = updater,
-                        isTelevision = true,
-                        initialFocusRequester = updateFocusRequester
-                    )
-                    DeviceProfileSection(
-                        viewModel = deviceProfileViewModel,
-                        isTelevision = true
-                    )
+                    AccountCard(modifier = Modifier.fillMaxWidth()) {
+                        AccountUpdateSection(
+                            updater = updater,
+                            isTelevision = true,
+                            initialFocusRequester = updateFocusRequester
+                        )
+                    }
+                    if (showDeviceProfile) {
+                        AccountCard(modifier = Modifier.fillMaxWidth()) {
+                            DeviceProfileSection(
+                                viewModel = deviceProfileViewModel,
+                                isTelevision = true
+                            )
+                        }
+                    }
                 }
             }
         } else {
@@ -159,51 +171,83 @@ fun AccountScreen(
                     style = MaterialTheme.typography.displayLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = stringResource(R.string.home_signed_in_as, session.user),
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = stringResource(R.string.home_server, server),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                AccountUpdateSection(updater = updater, isTelevision = false)
-                DeviceProfileSection(
-                    viewModel = deviceProfileViewModel,
-                    isTelevision = false
-                )
-                Spacer(Modifier.height(8.dp))
-                if (onOpenDownloads != null) {
+                AccountCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.home_signed_in_as, session.user),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.heading,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.home_server, server),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (onOpenDownloads != null) {
+                        SecondaryActionButton(
+                            isTelevision = false,
+                            label = stringResource(R.string.downloads_title),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onOpenDownloads
+                        )
+                    }
+                    PrimaryActionButton(
+                        isTelevision = false,
+                        label = stringResource(R.string.home_logout),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { scope.launch { repository.logout() } }
+                    )
                     SecondaryActionButton(
                         isTelevision = false,
-                        label = stringResource(R.string.downloads_title),
+                        label = stringResource(R.string.home_change_server),
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = onOpenDownloads
+                        onClick = onChangeServer
+                    )
+                    Text(
+                        text = stringResource(R.string.account_tmdb_attribution),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                PrimaryActionButton(
-                    isTelevision = false,
-                    label = stringResource(R.string.home_logout),
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { scope.launch { repository.logout() } }
-                )
-                SecondaryActionButton(
-                    isTelevision = false,
-                    label = stringResource(R.string.home_change_server),
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onChangeServer
-                )
-                Text(
-                    text = stringResource(R.string.account_tmdb_attribution),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                AccountCard(modifier = Modifier.fillMaxWidth()) {
+                    AccountUpdateSection(updater = updater, isTelevision = false)
+                }
+                if (showDeviceProfile) {
+                    AccountCard(modifier = Modifier.fillMaxWidth()) {
+                        DeviceProfileSection(
+                            viewModel = deviceProfileViewModel,
+                            isTelevision = false
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content
+        )
     }
 }

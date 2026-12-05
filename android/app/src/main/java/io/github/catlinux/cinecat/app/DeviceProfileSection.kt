@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.catlinux.cinecat.ui.common.theme.heading
 
 @Composable
 fun DeviceProfileSection(
@@ -27,7 +28,7 @@ fun DeviceProfileSection(
             Text(
                 text = stringResource(R.string.device_profile_section),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             Text(
                 text = stringResource(R.string.device_profile_load_error),
@@ -42,7 +43,7 @@ fun DeviceProfileSection(
             Text(
                 text = stringResource(R.string.device_profile_section),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.heading
             )
             DeviceProfileRow(
                 title = stringResource(R.string.device_profile_quality),
