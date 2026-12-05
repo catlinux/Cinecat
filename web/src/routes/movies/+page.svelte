@@ -59,7 +59,7 @@
 	{#if data.items.length > 0}
 		<div class="poster-grid">
 			{#each data.items as item (item.id)}
-				<PosterCard {item} posterUrl={item.poster_url} />
+				<PosterCard {item} posterUrl={item.poster_url} showKind={false} />
 			{/each}
 		</div>
 	{:else if !data.errorMessage}

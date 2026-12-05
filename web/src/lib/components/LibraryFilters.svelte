@@ -43,6 +43,26 @@
 	const currentGenreMissing = $derived(
 		Boolean(filters.genre) && !orderedGenres.some((genre) => genre.name === filters.genre)
 	);
+
+	let formEl: HTMLFormElement | undefined = $state();
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function submitNow() {
+		if (searchTimer) {
+			clearTimeout(searchTimer);
+			searchTimer = undefined;
+		}
+		formEl?.requestSubmit();
+	}
+
+	function scheduleSearch() {
+		if (searchTimer) clearTimeout(searchTimer);
+		searchTimer = setTimeout(submitNow, 300);
+	}
+
+	$effect(() => () => {
+		if (searchTimer) clearTimeout(searchTimer);
+	});
 </script>
 
 <div class="movies-toolbar">
@@ -51,6 +71,7 @@
 		class:filters-form--compact={!showField && !showWatched}
 		method="GET"
 		{action}
+		bind:this={formEl}
 	>
 		{#if filters.letter}
 			<input type="hidden" name="letter" value={filters.letter} />
@@ -61,19 +82,26 @@
 
 		<label class="filter-field filter-search">
 			<span>Buscar</span>
-			<input
-				type="search"
-				name="q"
-				value={filters.q}
-				placeholder={searchPlaceholder}
-				autocomplete="off"
-			/>
+			<span class="filter-search-box">
+				<svg class="filter-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+					<circle cx="11" cy="11" r="6.5" />
+					<path d="m16.4 16.4 4.1 4.1" />
+				</svg>
+				<input
+					type="search"
+					name="q"
+					value={filters.q}
+					placeholder={searchPlaceholder}
+					autocomplete="off"
+					oninput={scheduleSearch}
+				/>
+			</span>
 		</label>
 
 		{#if showField}
-			<label class="filter-field">
+			<label class="filter-field filter-select">
 				<span>Buscar en</span>
-				<select name="field">
+				<select name="field" onchange={() => submitNow()}>
 					<option value="all" selected={(filters.field ?? 'all') === 'all'}>Todo</option>
 					<option value="title" selected={filters.field === 'title'}>Título</option>
 					<option value="cast" selected={filters.field === 'cast'}>Reparto</option>
@@ -82,9 +110,9 @@
 			</label>
 		{/if}
 
-		<label class="filter-field">
+		<label class="filter-field filter-select">
 			<span>Género</span>
-			<select name="genre">
+			<select name="genre" onchange={() => submitNow()}>
 				<option value="" selected={!filters.genre}>Todos</option>
 				{#if currentGenreMissing}
 					<option value={filters.genre ?? ''} selected>{filters.genre}</option>
@@ -98,9 +126,9 @@
 		</label>
 
 		{#if showCollection}
-			<label class="filter-field">
+			<label class="filter-field filter-select">
 				<span>Colección</span>
-				<select name="collection">
+				<select name="collection" onchange={() => submitNow()}>
 					<option value="" selected={!filters.collection}>Todas</option>
 					<option value="any" selected={filters.collection === 'any'}>En una colección</option>
 					<option value="none" selected={filters.collection === 'none'}>Sin colección</option>
@@ -108,9 +136,9 @@
 			</label>
 		{/if}
 
-		<label class="filter-field">
+		<label class="filter-field filter-select">
 			<span>Orden</span>
-			<select name="sort">
+			<select name="sort" onchange={() => submitNow()}>
 				<option value="title" selected={filters.sort === 'title'}>Título</option>
 				<option value="year" selected={filters.sort === 'year'}>Año</option>
 				<option value="added" selected={filters.sort === 'added'}>Recientes</option>
@@ -118,9 +146,9 @@
 		</label>
 
 		{#if showWatched}
-			<label class="filter-field">
+			<label class="filter-field filter-select">
 				<span>Visionado</span>
-				<select name="watched">
+				<select name="watched" onchange={() => submitNow()}>
 					<option value="" selected={!filters.watched}>Todas</option>
 					<option value="false" selected={filters.watched === 'false'}>Sin ver</option>
 					<option value="true" selected={filters.watched === 'true'}>Vistas</option>
@@ -128,7 +156,7 @@
 			</label>
 		{/if}
 
-		<button type="submit" class="button filter-submit">Aplicar</button>
+		<button type="submit" class="button button-secondary filter-submit">Aplicar</button>
 	</form>
 
 	<nav class="letter-strip" aria-label="Filtrar por letra">

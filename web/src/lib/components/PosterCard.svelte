@@ -17,10 +17,12 @@
 
 	let {
 		item,
-		posterUrl = null
+		posterUrl = null,
+		showKind = true
 	}: {
 		item: MediaItem;
 		posterUrl?: string | null;
+		showKind?: boolean;
 	} = $props();
 
 	const colors = $derived(posterColors(item.title));
@@ -73,7 +75,9 @@
 					<span>{item.title}</span>
 				</div>
 			{/if}
-			<span class="episode-kind">EPISODIO</span>
+			{#if showKind}
+				<span class="episode-kind">EPISODIO</span>
+			{/if}
 			{#if item.watched}
 				<span class="poster-watched">Visto</span>
 			{/if}
@@ -117,7 +121,9 @@
 					<span class="poster-title">{item.title}</span>
 				</div>
 			{/if}
-			<span class="poster-kind">{kindLabel(item.kind)}</span>
+			{#if showKind}
+				<span class="poster-kind">{kindLabel(item.kind)}</span>
+			{/if}
 			{#if showCollections}
 				<span
 					class="poster-collections"
