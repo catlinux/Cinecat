@@ -87,6 +87,7 @@
     <string name="portal_error">No se pudo cargar el portal</string>
     <string name="retry">Reintentar</string>
     <string name="portal_empty">Tu biblioteca está vacía todavía</string>
+    <string name="portal_hero_open">Ver ficha</string>
     <string name="poster_description">Cartel de %1$s</string>
     <string name="episode_image_description">Imagen del episodio %1$s</string>
 
